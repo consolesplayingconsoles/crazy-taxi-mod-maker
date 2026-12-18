@@ -1,0 +1,144 @@
+diff --git a/src/course_b.c b/src/course_b.c
+index f9bad9f..590235a 100644
+--- a/src/course_b.c
++++ b/src/course_b.c
+@@ -16,6 +16,7 @@ typedef struct { float radius; NLpoint3 pos; float pad; } CoursePiece;
+ #define AREA_LIST       (*(unsigned char **)0x0C2A6EC4)
+ 
+ int PutCourse_Sky(void);
++void courseSkyDraw(void);                           /* course-setup layer */
+ int Put_Course_Obj_Dist(void);
+ int Put_Build_Patch(void);
+ int CourseSplineNumGet(int);
+@@ -60,7 +61,7 @@ void PutCourse(void)
+     int sec, start, w, count, k, piece, n, type, i, area, *list;
+     unsigned char *pieces;
+ 
+-    PutCourse_Sky();
++    courseSkyDraw();                                    /* course-setup layer: the mod's sky, or the city's dome */
+     if (COURSE_MODE == 0) {                                     /* a spline course */
+         setFov();
+         n = CourseSplineNumGet(0);
+diff --git a/src/gen_el.c b/src/gen_el.c
+index 79ae74e..1562112 100644
+--- a/src/gen_el.c
++++ b/src/gen_el.c
+@@ -5,6 +5,7 @@ int CalcHomingAngle(int);
+ extern int CalcHomingVector();
+ int GetAng4Mat(int);
+ int GetCollision(int, int, float, float);
++float courseCam(void);                              /* course-setup layer */
+ int HomingAngle1(int, int, float);
+ int KyaCamera(int);
+ int MultiRot4Vec(int, float, float, float);
+@@ -943,8 +944,8 @@ int camUpdate(int a4)
+     if ((((((struct o38_int *)0xC179928)->v)) == 0)) goto L_C026F34;
+     w0_0 = 15.0f;
+     w0_0 = w0_0 + 0.466666609f * ((((struct o10_float *)0xC1798A4)->v));
+-    *(float *)(((int)stk + 92)) = w0_0;
+-    *(float *)(((int)stk + 96)) = (((((((struct o0_float *)0xC0E4DD8)->v)) * ((((struct o14_float *)0xC0E4D90)->v))) - ((((struct o10_float *)0xC1798A4)->v))) + -60.0f);
++    *(float *)(((int)stk + 92)) = w0_0 * courseCam();                  /* course-setup layer */
++    *(float *)(((int)stk + 96)) = (((((((struct o0_float *)0xC0E4DD8)->v)) * ((((struct o14_float *)0xC0E4D90)->v))) - ((((struct o10_float *)0xC1798A4)->v))) + -60.0f) * courseCam();
+     L_C026F6E:;
+     nlCalcPoint((((int)stk + 4) + 0x54), (((int)stk + 4) + 0x54));
+     nlSubVector3op((((int)stk + 4) + 0x44), (((int)stk + 4) + 0x54), 0xC179914);
+@@ -978,8 +979,8 @@ int camUpdate(int a4)
+     L_C026F34:;
+     w0_0 = (((((struct o10_float *)0xC1798A4)->v)) * 0.333333313f);
+     w0_0 = w0_0 + ((((struct o0_float *)0xC0E4D90)->v)) * ((((struct o4_float *)0xC0E4DD8)->v));
+-    *(float *)(((int)stk + 92)) = (w0_0 + 15.0f);
+-    *(float *)(((int)stk + 96)) = (((((((struct o4_float *)0xC0E4DD8)->v)) * ((((struct o4_float *)0xC0E4D90)->v))) - ((((struct o10_float *)0xC1798A4)->v))) + -60.0f);
++    *(float *)(((int)stk + 92)) = (w0_0 + 15.0f) * courseCam();        /* course-setup layer */
++    *(float *)(((int)stk + 96)) = (((((((struct o4_float *)0xC0E4DD8)->v)) * ((((struct o4_float *)0xC0E4D90)->v))) - ((((struct o10_float *)0xC1798A4)->v))) + -60.0f) * courseCam();
+     goto L_C026F6E;
+     L_C026E88:;
+     w0_0 = 5.0f;
+diff --git a/src/gen_ty.c b/src/gen_ty.c
+index 35951a4..b0e7751 100644
+--- a/src/gen_ty.c
++++ b/src/gen_ty.c
+@@ -8,6 +8,8 @@ int carCalcInertia(int);
+ int carInitDriveSplit(int);
+ int getReplayPoint(int, int, int, int, int);
+ int init_CarSound(void);
++void courseStart(void);                             /* course-setup layer */
++void courseStartIncline(void);
+ int init_CarMain(void);
+ struct o0_float { float v; };
+ struct o0_int { int v; };
+@@ -252,6 +254,7 @@ int init_CarMain(void)
+             (((struct o28_float *)0xC179120)->v) = (((((struct o28_float *)0xC179120)->v)) + 20.0f);
+         }
+     }
++    courseStart();                                      /* course-setup layer: the mod's start, if set */
+     { struct mv5 { int w[5]; }; *(struct mv5 *)(0xC179158) = *(struct mv5 *)(0xC179144); }
+     (((struct o0_uchar *)0xC179178)->v) = (*(signed char *)0xC08ADAC);
+     (((struct o1_uchar *)0xC179178)->v) = (*(signed char *)0xC08ADAD);
+@@ -268,6 +271,7 @@ int init_CarMain(void)
+     (((struct o6_uchar *)0xC1791C0)->v) = (*(signed char *)0xC08ADB0);
+     (((struct o7_uchar *)0xC1791C0)->v) = (*(signed char *)0xC08ADB1);
+     { struct mv3 { int w[3]; }; *(struct mv3 *)(0xC1791C8) = *(struct mv3 *)(0xC08AD94); }
++    courseStartIncline();                               /* course-setup layer: the ground's incline at the start, if set */
+     { struct mv3 { int w[3]; }; *(struct mv3 *)(0xC1791D4) = *(struct mv3 *)(0xC1791C8); }
+     (((struct o20_ushort *)0xC1791C0)->v) = 0x0;
+     (((struct o24_float *)0xC1791C0)->v) = (float)0x0;
+diff --git a/src/mod_course.c b/src/mod_course.c
+new file mode 100644
+index 0000000..634a5cf
+--- /dev/null
++++ b/src/mod_course.c
+@@ -0,0 +1,54 @@
++/* course-setup layer: where a run starts, the sky, and the chase camera's distance, for a course of the mod's own. Each is off until the mod
++   sets it, and the game's own is used. */
++int nlSetScaleFactor(float);
++int PutCourse_Sky(void);
++
++/* The start: set courseStartSet, and the cab starts at courseStartX, Y, Z (Y: the ground's height there), facing courseStartYaw (the car
++   moves along (sin yaw, cos yaw); 65536 a turn), at the ground's incline courseStartPitch (a level cab put on a slope tips over as it
++   lands), in every mode. */
++int courseStartSet;
++float courseStartX, courseStartY, courseStartZ;
++int courseStartYaw, courseStartPitch;
++
++/* The sky: set courseSky to the mod's own drawing, called in place of the city's dome (PutCourse_Sky), first in the frame; a function that
++   draws nothing leaves no sky. */
++void (*courseSky)(void);
++
++/* The chase camera's eye offsets (15 above and 60 behind the cab) times courseCamScale, when it is set: under 1 for small rooms, where the
++   camera at its usual distance sits in the walls. */
++float courseCamScale;
++
++/* init_CarMain: the cab 4 units over the ground (its centre rides about 3 over it), not dropped from above */
++void courseStart(void)
++{
++    if (!courseStartSet)
++        return;
++    *(unsigned short *)0x0C179152 = (unsigned short)courseStartYaw;
++    *(float *)0x0C179144 = courseStartX;
++    *(float *)0x0C179148 = courseStartY + 4.0f;
++    *(float *)0x0C17914C = courseStartZ;
++}
++
++/* init_CarMain, later: the pitch word; the others stay 0, as they do settled */
++void courseStartIncline(void)
++{
++    if (courseStartSet)
++        *(unsigned short *)0x0C179150 = (unsigned short)courseStartPitch;
++}
++
++/* PutCourse: the sky. The dome's code leaves the model scale factor at 2, and what is drawn after it is drawn with that: so is it left. */
++void courseSkyDraw(void)
++{
++    if (!courseSky) {
++        PutCourse_Sky();
++        return;
++    }
++    courseSky();
++    nlSetScaleFactor(2.0f);
++}
++
++/* camUpdate: the scale of the eye offsets */
++float courseCam(void)
++{
++    return courseCamScale > 0.0f ? courseCamScale : 1.0f;
++}

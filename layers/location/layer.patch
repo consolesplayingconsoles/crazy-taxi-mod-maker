@@ -1,0 +1,186 @@
+diff --git a/src/courseload_b.c b/src/courseload_b.c
+index 172f6a8..fce1eed 100644
+--- a/src/courseload_b.c
++++ b/src/courseload_b.c
+@@ -23,6 +23,7 @@ void gdc_CourseStartLoadReq(void)
+         at.x = 375.0f;
+         at.y = 1504.0f;
+         at.z = 1696.0f;
++        { void locationLoadAt(NLpoint3 *); locationLoadAt(&at); }   /* location layer: the pieces around the place picked */
+         gdc_CoursePointLoadReq(at, 2000.0f);
+     } else if (COURSE_MODE == 1) {                              /* the city, from either end */
+         if (REVERSE_MODE != 1) {
+@@ -34,6 +35,7 @@ void gdc_CourseStartLoadReq(void)
+             at.y = 102.079994f;
+             at.z = -6556.45996f;
+         }
++        { void locationLoadAt(NLpoint3 *); locationLoadAt(&at); }   /* location layer */
+         gdc_CoursePointLoadReq(at, 1700.0f);
+     } else if (COURSE_MODE == 2) {                              /* a mini game: its own pieces */
+         for (i = MG_FIRST[MINIGAME_NO]; i < MG_COUNT[MINIGAME_NO] + MG_FIRST[MINIGAME_NO]; i++)
+diff --git a/src/game_p.c b/src/game_p.c
+index 47d4c1d..bfd5029 100644
+--- a/src/game_p.c
++++ b/src/game_p.c
+@@ -2137,6 +2137,7 @@ void menuSetMode(void)
+         *(int *)0x0C1EE210 = 0;
+         *(int *)0x0C1EE214 = 0;
+     }
++    { void locationKeep(void); locationKeep(); }    /* location layer: the place picked */
+     *(int *)0x0C2A11C8 = 0;
+     *(int *)0x0C1EE218 = 0;
+     if (*(int *)0x0C1EE210 == 2 && *(int *)0x0C1EE214 == 15) {
+diff --git a/src/gen_afu.c b/src/gen_afu.c
+index ebf67b3..540a661 100644
+--- a/src/gen_afu.c
++++ b/src/gen_afu.c
+@@ -43,5 +43,6 @@ int menuRuleHandler(void)
+     } else {
+         t24 = 0x4;
+     }
++    { void locationLink(void); locationLink(); }                 /* location layer: the rules lead to the LOCATION screen */
+     return menuEnterStep(t24);
+ }
+diff --git a/src/gen_ty.c b/src/gen_ty.c
+index 35951a4..bdbe4c9 100644
+--- a/src/gen_ty.c
++++ b/src/gen_ty.c
+@@ -259,6 +259,7 @@ int init_CarMain(void)
+     (((struct o3_uchar *)0xC179178)->v) = (*(signed char *)0xC08ADAF);
+     (((struct o4_uchar *)0xC179178)->v) = (*(signed char *)0xC08ADB0);
+     (((struct o5_uchar *)0xC179178)->v) = (*(signed char *)0xC08ADB1);
++    { void locationStart(void); locationStart(); }      /* location layer: the start at the place picked */
+     { struct mv3 { int w[3]; }; *(struct mv3 *)(0xC17916C) = *(struct mv3 *)(0xC08AD94); }
+     (((struct o0_ushort *)0xC1791C0)->v) = ((((struct o32_short *)0xC179120)->v));
+     (((struct o2_uchar *)0xC1791C0)->v) = (*(signed char *)0xC08ADAC);
+diff --git a/src/mod_location.c b/src/mod_location.c
+new file mode 100644
+index 0000000..0426a95
+--- /dev/null
++++ b/src/mod_location.c
+@@ -0,0 +1,125 @@
++/* location layer: after the rules, a LOCATION screen: the city's own start (the default, first), five of its places, EXIT. A run started with a
++   place picked starts there.
++
++   The places are drop-off areas, by the game's place number; their names are the game's own (the table at 0C0ED3B4, by city). */
++#include "mod_menus.h"
++
++float GetStopPosCenter(int, int, int);
++float getNearCoursePoint(int, int, int *, float *);
++int nlArcTan2(float, float);
++
++#define PLACES          5
++#define COURSE_MODE     (*(int *)0x0C1EE20C)
++
++int locationPick;                                       /* 0: the city's own start; else 1 + a slot of locationPlaces */
++
++/* The places to choose from, by city: spread over the map (each pair far apart, and far from the city's start), north to south. */
++signed char locationPlaces[2][PLACES] = {
++    { 3, 7, 30, 17, 26 },       /* Arcade: Cable car stop BOTTOM, Cafeteria, Fire station, R.B.station, OSMOUS HOTEL */
++    { 6, 7, 19, 16, 12 },       /* Original: Marine Museum, WAVE & BEACH, Japanese Restaurant, Cafeteria, Lighthouse */
++};
++static const char *const locationShort[2][PLACES] = {   /* a shorter label where the game's name is too long for the box, else 0 */
++    { "CABLE CAR BOTTOM", 0, 0, 0, 0 },
++    { 0, 0, 0, 0, 0 },
++};
++static MenuLabel locationLabels[PLACES + 2];
++
++/* The screen, drawn while it is the menu in front. */
++int locationHandler(void)
++{
++    int city = MENU_CURSOR(0);                          /* the top menu's item: 0 Arcade, 1 Original */
++    const char **names;
++    int i;
++
++    if (city < 0 || city > 1)
++        city = 0;
++    names = *(const char ***)(0x0C0ED3B4 + city * 4);
++    menusLabel(&locationLabels[0], 176.0f, 164.0f, "DEFAULT  LOCATION");
++    for (i = 0; i < PLACES; i++)
++        menusLabel(&locationLabels[i + 1], (float)(208 + 32 * i), (float)(200 + 36 * i),
++                   locationShort[city][i] ? locationShort[city][i] : names[locationPlaces[city][i]]);
++    menusLabel(&locationLabels[PLACES + 1], 520.0f, (float)(200 + 36 * PLACES), "EXIT");
++    return menusList(locationLabels, PLACES + 2, city == 0 ? 0x0C0A0740 : 0x0C0A0758);
++}
++
++unsigned int locationNode[] = {                 /* handler, item count, then (child, 0) per item: menuSetMode, EXIT's go-back */
++    (unsigned int)locationHandler, PLACES + 2,
++    0x0C09DE08, 0, 0x0C09DE08, 0, 0x0C09DE08, 0, 0x0C09DE08, 0, 0x0C09DE08, 0, 0x0C09DE08, 0, 0x0C09DE10, 0,
++};
++
++/* menuRuleHandler, before it reads the item chosen: the rules of ARCADE and ORIGINAL that led to menuSetMode lead here. */
++void locationLink(void)
++{
++    unsigned int *node;
++    int i, k;
++
++    for (i = 0; i < menuTopCount; i++) {
++        if (menuTop[i].number > 1)
++            continue;
++        node = (unsigned int *)menuTop[i].child;
++        for (k = 0; k < (int)node[1]; k++)
++            if (node[2 + 2 * k] == 0x0C09DE08)
++                node[2 + 2 * k] = (unsigned int)locationNode;
++    }
++}
++
++/* menuSetMode: the item chosen on the screen, the third of the menu's (0: the default start) */
++void locationKeep(void)
++{
++    int top = MENU_CURSOR(0);
++
++    locationPick = top == 0 || top == 1 ? MENU_CURSOR(2) : 0;
++}
++
++static int locationCity(void)
++{
++    if (locationPick <= 0 || locationPick > PLACES || COURSE_MODE < 0 || COURSE_MODE > 1)
++        return -1;
++    return COURSE_MODE;
++}
++
++/* gdc_CourseStartLoadReq: the city pieces asked for and waited on are the ones around the place: its drop-off area's centre
++   (GetStopPosCenter, static data, so known before the car is placed). */
++void locationLoadAt(float *at)
++{
++    float radius;
++    int city = locationCity();
++
++    if (city >= 0)
++        GetStopPosCenter(locationPlaces[city][locationPick - 1], (int)at, (int)&radius);
++}
++
++/* init_CarMain, as it sets the start: the area's centre moved onto the nearest course point of the stage (as getNearLineIndexAll does,
++   keeping which course and point) and lifted 20 (as the Arcade start is from its course point); the car faces along that course, the way
++   its traffic drives, level. */
++void locationStart(void)
++{
++    int city = locationCity();
++    int *info = (int *)(0x0C0C3D4C + (*(int *)0x0C1EE210 + *(int *)0x0C1EE214) * 12);
++    float at[3], radius, best = 1000000.0f, d, *p = 0, *from, *to;
++    int i, idx, last = 0;
++
++    if (city < 0)
++        return;
++    GetStopPosCenter(locationPlaces[city][locationPick - 1], (int)at, (int)&radius);
++    for (i = info[1]; i < info[1] + info[2]; i++) {
++        idx = 0;
++        d = getNearCoursePoint(0, i, &idx, at);
++        if (best > d) {
++            best = d;
++            p = (float *)(*(int *)(*(int *)0x0C2A6690 + i * 12) + idx * 12);
++            last = idx + 1 >= **(int **)(*(int *)0x0C2A6690 + i * 12 + 4);     /* the course's point count at +4 */
++        }
++    }
++    if (!p)
++        return;
++    from = last ? p - 3 : p;                            /* the way the course runs: to the next point (from the one */
++    to = last ? p : p + 3;                              /* before, at its last) */
++    *(float *)0x0C179144 = p[0];                        /* Car_Data + 0x78 */
++    *(float *)0x0C179148 = p[1] + 20.0f;
++    *(float *)0x0C17914C = p[2];
++    *(unsigned short *)0x0C179150 = 0;                  /* + 0x84: level */
++    *(unsigned short *)0x0C179152 = (unsigned short)nlArcTan2(to[0] - from[0], to[2] - from[2]);    /* + 0x86: heading */
++    for (i = 0; i < 5; i++)                             /* the copy the game keeps beside it */
++        ((int *)0x0C179158)[i] = ((int *)0x0C179144)[i];
++}

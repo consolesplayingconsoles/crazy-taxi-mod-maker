@@ -1,0 +1,81 @@
+diff --git a/src/gen_mr.c b/src/gen_mr.c
+index 9ad4382..4598a60 100644
+--- a/src/gen_mr.c
++++ b/src/gen_mr.c
+@@ -51,6 +51,7 @@ int gameStateDrive(void)
+     int t43;
+     int t80;
+ 
++    { void teleportFrame(void); teleportFrame(); }      /* teleport layer */
+     t0 = Pause_ExecRenderTexture1st();
+     if (t0 == 1) {
+         return t0;
+diff --git a/src/mod_teleport.c b/src/mod_teleport.c
+new file mode 100644
+index 0000000..cc4b000
+--- /dev/null
++++ b/src/mod_teleport.c
+@@ -0,0 +1,43 @@
++/* teleport layer: the cab moved to another place at once, its speed and heading kept. teleportBy moves it when the mod says so; the zones of
++   teleportZones move it when it is in one. A tunnel that leaves one edge of a map and comes in at the other is two zones, each past its
++   edge, moving the cab by the map's width one way and the other: it must come out of one clear of the other. */
++#include "mod_teleport.h"
++
++void camSnapToCar(int n);
++
++#define CAR_AT          ((float *)0x0C179144)           /* Car_Data's position, x y z */
++#define CAR_AT_COPY     ((float *)0x0C179158)           /* the copy of it the game keeps beside it */
++#define MAIN_MODE       (*(int *)0x0C1EE234)
++#define SUB_MODE        (*(int *)0x0C1EE238)
++
++TeleportZone teleportZones[TELEPORT_ZONES];
++int teleportZoneCount;
++
++/* Both move together, so nothing in the game sees the cab cross the distance in one step; the camera goes with it. */
++void teleportBy(float dx, float dy, float dz)
++{
++    CAR_AT[0] += dx;
++    CAR_AT[1] += dy;
++    CAR_AT[2] += dz;
++    CAR_AT_COPY[0] += dx;
++    CAR_AT_COPY[1] += dy;
++    CAR_AT_COPY[2] += dz;
++    camSnapToCar(0);
++}
++
++/* The driving frame's start, while a run is played (main mode 1, sub mode 1). */
++void teleportFrame(void)
++{
++    TeleportZone *z;
++    int i;
++
++    if (MAIN_MODE != 1 || SUB_MODE != 1)
++        return;
++    for (i = 0; i < teleportZoneCount; i++) {
++        z = &teleportZones[i];
++        if (CAR_AT[0] < z->x0 || CAR_AT[0] > z->x1 || CAR_AT[2] < z->z0 || CAR_AT[2] > z->z1)
++            continue;
++        teleportBy(z->dx, z->dy, z->dz);
++        return;
++    }
++}
+diff --git a/src/mod_teleport.h b/src/mod_teleport.h
+new file mode 100644
+index 0000000..097960b
+--- /dev/null
++++ b/src/mod_teleport.h
+@@ -0,0 +1,14 @@
++/* teleport layer: the player moved to another place at once (mod_teleport.c). */
++#ifndef TELEPORT_H
++#define TELEPORT_H
++
++/* A place that moves the cab when it is inside: the box x0..x1, z0..z1 (the world's coordinates), and how far it is moved. */
++typedef struct { float x0, x1, z0, z1; float dx, dy, dz; } TeleportZone;
++
++#define TELEPORT_ZONES  16
++extern TeleportZone teleportZones[TELEPORT_ZONES];      /* the mod's, the first teleportZoneCount of them (0: none) */
++extern int teleportZoneCount;
++
++void teleportBy(float dx, float dy, float dz);
++
++#endif

@@ -1,0 +1,105 @@
+diff --git a/src/gen_el.c b/src/gen_el.c
+index 79ae74e..e683b8e 100644
+--- a/src/gen_el.c
++++ b/src/gen_el.c
+@@ -140,6 +140,7 @@ int camUpdate(int a4)
+     register int v0_4;
+     register float w0_0;
+     register float w0_1;
++    { void topDownStep(void); topDownStep(); }          /* top-down layer: the button that steps through the views */
+     v0_0 = a4;
+     (((struct o60_uint *)(((int)stk + 4)))->v) = v0_0;
+     *(unsigned int *)(((int)stk + 84)) = ((short)((short)(*(short *)(((int)stk + 100))) * (short)0x3BC) + 0xC1790CC);
+@@ -284,7 +285,7 @@ int camUpdate(int a4)
+     (((struct o0_float *)0xC1798A4)->v) = 60.0f;
+     SetCameraAngleRatio(0.599999964f, 0.099999994f);
+     SetCameraTargetRatio(0.799999952f, 0.099999994f);
+-    SetCameraDistance(600.0f);
++    { extern float topDownDist; SetCameraDistance(topDownDist); }   /* top-down layer: the game's is 600 */
+     SetCameraMode(0x2);
+     L_C0272BC:;
+     if (((((((struct o34_int *)0xC1EE280)->v)) & 4) == 0)) goto L_C0272D0;
+@@ -304,7 +305,7 @@ int camUpdate(int a4)
+     *(float *)(((int)stk + 92)) = 0.0f;
+     *(float *)(((int)stk + 96)) = 120.0f;
+     nlCalcPoint((((int)stk + 4) + 0x54), (((int)stk + 4) + 0x54));
+-    camSetAngles(0xCC00, ((unsigned short)((((struct o86_short *)((*(int *)(((int)stk + 84)))))->v)) + 0x8000), 0x0, 0x2);
++    { extern int topDownPitch; camSetAngles(topDownPitch, ((unsigned short)((((struct o86_short *)((*(int *)(((int)stk + 84)))))->v)) + 0x8000), 0x0, 0x2); }   /* top-down layer: the game's is 0xCC00 */
+     camSetTarget((((int)stk + 4) + 0x54), 0x2);
+     goto L_C0283F6;
+     L_C026A1C:;
+diff --git a/src/mod_topdown.c b/src/mod_topdown.c
+new file mode 100644
+index 0000000..9dd1fe7
+--- /dev/null
++++ b/src/mod_topdown.c
+@@ -0,0 +1,47 @@
++/* top-down layer: the game's own view mode 3 (a camera left from development: it looks down from above a point 120 ahead of the cab, turning with
++   it), with the pitch and the distance camUpdate reads from here, and Y stepping through the views below. */
++#include "mod_topdown.h"
++
++void camSetMode(int m);
++void camSnapToCar(int n);
++
++#define PRESSED         (*(signed char *)0x0C1EE26E)    /* Y, pressed this frame: the byte the horn's three readers take */
++#define VIEW_MODE       (*(int *)0x0C179860)
++#define VIEW_SETUP      (*(int *)0x0C0E4A14)            /* 1: the view mode's set-up runs again */
++#define MAIN_MODE       (*(int *)0x0C1EE234)
++#define SUB_MODE        (*(int *)0x0C1EE238)
++
++TopDownView topDownViews[TOPDOWN_VIEWS] = {
++    { 0, 0, 0.0f },                                     /* the game's regular camera */
++    { 3, 0xE000, 1000.0f },                             /* from above, tilted */
++    { 3, 0xCC00, 600.0f },                              /* steeper: the game's own values */
++};
++int topDownPitch = 0xCC00;
++float topDownDist = 600.0f;
++static int viewNow;
++
++void topDownSet(int view)
++{
++    TopDownView *v = &topDownViews[view];
++
++    viewNow = view;
++    if (v->mode == 3) {
++        topDownPitch = v->pitch;
++        topDownDist = v->dist;
++    }
++    camSetMode(v->mode);
++    VIEW_SETUP = 1;                                     /* two top views are one mode: its set-up has to run again */
++    camSnapToCar(0);
++}
++
++/* camUpdate, at its start: only while a run is played (main mode 1, sub mode 1). Any mode but the top view counts as the first view. The press
++   is cleared, so the horn does not sound. */
++void topDownStep(void)
++{
++    if (MAIN_MODE != 1 || SUB_MODE != 1 || !PRESSED)
++        return;
++    PRESSED = 0;
++    if (VIEW_MODE != 3)
++        viewNow = 0;
++    topDownSet((viewNow + 1) % TOPDOWN_VIEWS);
++}
+diff --git a/src/mod_topdown.h b/src/mod_topdown.h
+new file mode 100644
+index 0000000..a4718a0
+--- /dev/null
++++ b/src/mod_topdown.h
+@@ -0,0 +1,16 @@
++/* top-down layer: the camera views a button steps through (mod_topdown.c). */
++#ifndef TOPDOWN_H
++#define TOPDOWN_H
++
++/* A view: one of the game's camera modes, and for the top view (mode 3) how far down it looks (16-bit angle: 0xE000 is 45 degrees down,
++   0xCC00 73) and how far it is. */
++typedef struct { int mode, pitch; float dist; } TopDownView;
++
++#define TOPDOWN_VIEWS   3
++extern TopDownView topDownViews[TOPDOWN_VIEWS];
++extern int topDownPitch;
++extern float topDownDist;
++
++void topDownSet(int view);                              /* that view at once: at a run's start, or whenever the mod wants it */
++
++#endif

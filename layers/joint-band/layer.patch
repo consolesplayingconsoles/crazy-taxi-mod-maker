@@ -1,0 +1,645 @@
+diff --git a/src/gen_ahm.c b/src/gen_ahm.c
+index ac00607..9cee7a7 100644
+--- a/src/gen_ahm.c
++++ b/src/gen_ahm.c
+@@ -10,6 +10,8 @@ int nlTranslateV(int);
+ int vsklRotate(int, int);
+ int humanDraw(int a4, int a5, int a6, int a7);
+ 
++void bandPart(int, int);
++int bandDraw(int, int);
+ int humanDraw(int a4, int a5, int a6, int a7)
+ {
+     int t0;
+@@ -31,7 +33,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlPushMatrix(0x0);
+     vsklRotate((0xC0 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0xCC + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x20) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x20) + 0x0))));
++        bandPart(t0, 0x20);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -87,7 +89,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5430);
+     vsklRotate(((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x18), ((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x24));
+     if ((*(int *)(((t0 + 0x4) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x4) + 0x0))));
++        bandPart(t0, 0x4);                                   /* joint-band layer */
+     }
+     if ((unsigned int)(a5 - 1) < (unsigned int)0x3E) {
+         switch (((a5 - 1) << 1)) {
+@@ -340,7 +342,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D543C);
+     vsklRotate(((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x60), ((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x6C));
+     if ((*(int *)(((t0 + 0x10) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x10) + 0x0))));
++        bandPart(t0, 0x10);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -374,7 +376,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5448);
+     vsklRotate(((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x48), ((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x54));
+     if ((*(int *)(((t0 + 0xC) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0xC) + 0x0))));
++        bandPart(t0, 0xC);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 4:
+@@ -390,7 +392,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5454);
+     vsklRotate(((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x30), ((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x3C));
+     if ((*(int *)(((t0 + 0x8) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x8) + 0x0))));
++        bandPart(t0, 0x8);                                   /* joint-band layer */
+     }
+     if ((*(int *)0xC13ED98) != 0) {
+         if (a5 != 33) {
+@@ -407,7 +409,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5460);
+     vsklRotate((0xA8 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0xB4 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x1C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x1C) + 0x0))));
++        bandPart(t0, 0x1C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -441,12 +443,12 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D546C);
+     vsklRotate((0x90 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x9C + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x18) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x18) + 0x0))));
++        bandPart(t0, 0x18);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D5478);
+     vsklRotate(((((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC) + 0x78), (0x84 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x14) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x14) + 0x0))));
++        bandPart(t0, 0x14);                                   /* joint-band layer */
+     }
+     if (((*(int *)0xC13ED98) != 0) && (a5 == 35)) {
+         nlObjPutUseViewMatrix(0xC4FA698);
+@@ -454,7 +456,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlPopMatrix(0x2);
+     vsklRotate((0x168 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x174 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x3C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x3C) + 0x0))));
++        bandPart(t0, 0x3C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 2:
+@@ -516,7 +518,7 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5484);
+     vsklRotate((0x108 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x114 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x2C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x2C) + 0x0))));
++        bandPart(t0, 0x2C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 25:
+@@ -535,18 +537,18 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D5490);
+     vsklRotate((0xF0 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0xFC + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x28) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x28) + 0x0))));
++        bandPart(t0, 0x28);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D549C);
+     vsklRotate((0xD8 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0xE4 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x24) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x24) + 0x0))));
++        bandPart(t0, 0x24);                                   /* joint-band layer */
+     }
+     nlPopMatrix(0x1);
+     nlTranslateV(0xC0D54A8);
+     vsklRotate((0x150 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x15C + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x38) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x38) + 0x0))));
++        bandPart(t0, 0x38);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 25:
+@@ -566,12 +568,12 @@ int humanDraw(int a4, int a5, int a6, int a7)
+     nlTranslateV(0xC0D54B4);
+     vsklRotate((0x138 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x144 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x34) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x34) + 0x0))));
++        bandPart(t0, 0x34);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D54C0);
+     vsklRotate((0x120 + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)), (0x12C + (((((((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1)) << 1) + ((t2 + 0x1) * (((t3 + 0x1) << 1) + 0x1))) << 2) + t4) + 0xC)));
+     if ((*(int *)(((t0 + 0x30) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x30) + 0x0))));
++        bandPart(t0, 0x30);                                   /* joint-band layer */
+     }
+-    return (nlPopMatrix(0x2));
++    return bandDraw(t0, nlPopMatrix(0x2));                   /* joint-band layer */
+ }
+diff --git a/src/gen_ci.c b/src/gen_ci.c
+index 7460b23..e8c8026 100644
+--- a/src/gen_ci.c
++++ b/src/gen_ci.c
+@@ -13,6 +13,8 @@ int nlUnitVector(int);
+ int vsklRotate(int, int);
+ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4);
+ 
++void bandPart(int, int);
++int bandDraw(int, int);
+ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+ {
+     int t0;
+@@ -50,7 +52,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x20);
+     if ((*(int *)(((t0 + 0x20) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x20) + 0x0))));
++        bandPart(t0, 0x20);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 1:
+@@ -111,7 +113,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x4);
+     if ((*(int *)(((t0 + 0x4) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x4) + 0x0))));
++        bandPart(t0, 0x4);                                   /* joint-band layer */
+     }
+     if ((unsigned int)(a8 - 1) < (unsigned int)0x3E) {
+         switch (((a8 - 1) << 1)) {
+@@ -368,7 +370,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x10);
+     if ((*(int *)(((t0 + 0x10) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x10) + 0x0))));
++        bandPart(t0, 0x10);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 1:
+@@ -407,7 +409,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0xC);
+     if ((*(int *)(((t0 + 0xC) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0xC) + 0x0))));
++        bandPart(t0, 0xC);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 4:
+@@ -428,7 +430,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x8);
+     if ((*(int *)(((t0 + 0x8) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x8) + 0x0))));
++        bandPart(t0, 0x8);                                   /* joint-band layer */
+     }
+     if ((*(int *)0xC13ED98) != 0) {
+         if (a8 != 33) {
+@@ -449,7 +451,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x1C);
+     if ((*(int *)(((t0 + 0x1C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x1C) + 0x0))));
++        bandPart(t0, 0x1C);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 1:
+@@ -488,7 +490,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x18);
+     if ((*(int *)(((t0 + 0x18) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x18) + 0x0))));
++        bandPart(t0, 0x18);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D5478);
+     nlGetAverageVector((((((((((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1)) << 1) + (((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1))) << 2) + t5) + 0xC) + 0x78), (((((((((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1)) << 1) + (((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1))) << 2) + t6) + 0xC) + 0x78), (((int)stk + 4) + 0x10), (1.0f - f4), f4);
+@@ -498,7 +500,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x14);
+     if ((*(int *)(((t0 + 0x14) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x14) + 0x0))));
++        bandPart(t0, 0x14);                                   /* joint-band layer */
+     }
+     if (((*(int *)0xC13ED98) != 0) && (a8 == 35)) {
+         nlObjPutUseViewMatrix(0xC4FA698);
+@@ -512,7 +514,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x3C);
+     if ((*(int *)(((t0 + 0x3C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x3C) + 0x0))));
++        bandPart(t0, 0x3C);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 2:
+@@ -579,7 +581,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x2C);
+     if ((*(int *)(((t0 + 0x2C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x2C) + 0x0))));
++        bandPart(t0, 0x2C);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 25:
+@@ -603,7 +605,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x28);
+     if ((*(int *)(((t0 + 0x28) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x28) + 0x0))));
++        bandPart(t0, 0x28);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D549C);
+     nlGetAverageVector((0xD8 + ((((((((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1)) << 1) + (((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1))) << 2) + t5) + 0xC)), (0xD8 + ((((((((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1)) << 1) + (((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1))) << 2) + t6) + 0xC)), (((int)stk + 4) + 0x10), (1.0f - f4), f4);
+@@ -613,7 +615,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x24);
+     if ((*(int *)(((t0 + 0x24) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x24) + 0x0))));
++        bandPart(t0, 0x24);                                   /* joint-band layer */
+     }
+     nlGetPushedMatrix(0x0);
+     nlTranslateV(0xC0D54A8);
+@@ -624,7 +626,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x38);
+     if ((*(int *)(((t0 + 0x38) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x38) + 0x0))));
++        bandPart(t0, 0x38);                                   /* joint-band layer */
+     }
+     switch (a8) {
+     case 25:
+@@ -648,7 +650,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     R1004 = (t0 + 0x34);
+     if ((*(int *)(((t0 + 0x34) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x34) + 0x0))));
++        bandPart(t0, 0x34);                                   /* joint-band layer */
+     }
+     nlTranslateV(0xC0D54C0);
+     nlGetAverageVector((0x120 + ((((((((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1)) << 1) + (((((t2 + 0x1) << 2) << 2) << 1) + (t2 + 0x1))) << 2) + t5) + 0xC)), (0x120 + ((((((((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1)) << 1) + (((((t4 + 0x1) << 2) << 2) << 1) + (t4 + 0x1))) << 2) + t6) + 0xC)), (((int)stk + 4) + 0x10), (1.0f - f4), f4);
+@@ -657,7 +659,7 @@ int VSklIpPlay(int a4, int a5, int a6, int a7, int a8, int a9, float f4)
+     nlUnitVector((((int)stk + 4) + 0x4));
+     vsklRotate((((int)stk + 4) + 0x10), (((int)stk + 4) + 0x4));
+     if ((*(int *)(((t0 + 0x30) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x30) + 0x0))));
++        bandPart(t0, 0x30);                                   /* joint-band layer */
+     }
+-    return (nlPopMatrix(0x3));
++    return bandDraw(t0, nlPopMatrix(0x3));                   /* joint-band layer */
+ }
+diff --git a/src/gen_yb.c b/src/gen_yb.c
+index 3e8a867..ccde903 100644
+--- a/src/gen_yb.c
++++ b/src/gen_yb.c
+@@ -18,6 +18,8 @@ struct o4_int { char p[0x4]; int v; };
+ struct o8_int { char p[0x8]; int v; };
+ 
+ 
++void bandPart(int, int);
++int bandDraw(int, int);
+ int FcvPlayBuffer(int a4, int a5)
+ {
+     int t0;
+@@ -48,7 +50,7 @@ int FcvPlayBuffer(int a4, int a5)
+     fcvRotate((a4 + 0x48));
+     R1008 = (t0 + 0x20);
+     if ((*(int *)(((t0 + 0x20) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x20) + 0x0))));
++        bandPart(t0, 0x20);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -106,7 +108,7 @@ int FcvPlayBuffer(int a4, int a5)
+     fcvRotate((a4 + 0x54));
+     R1008 = (t0 + 0x4);
+     if ((*(int *)(((t0 + 0x4) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x4) + 0x0))));
++        bandPart(t0, 0x4);                                   /* joint-band layer */
+     }
+     if ((unsigned int)(a5 - 1) < (unsigned int)0x3E) {
+         switch (((a5 - 1) << 1)) {
+@@ -364,7 +366,7 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 12))));
+     R1008 = (t0 + 0x10);
+     if ((*(int *)(((t0 + 0x10) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x10) + 0x0))));
++        bandPart(t0, 0x10);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -399,7 +401,7 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 16))));
+     R1008 = (t0 + 0xC);
+     if ((*(int *)(((t0 + 0xC) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0xC) + 0x0))));
++        bandPart(t0, 0xC);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 4:
+@@ -416,7 +418,7 @@ int FcvPlayBuffer(int a4, int a5)
+     fcvRotate((a4 + 0x6C));
+     R1008 = (t0 + 0x8);
+     if ((*(int *)(((t0 + 0x8) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x8) + 0x0))));
++        bandPart(t0, 0x8);                                   /* joint-band layer */
+     }
+     if (((((struct o0_int *)0xC13ED98)->v)) != 0) {
+         if (a5 != 33) {
+@@ -439,7 +441,7 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 12))));
+     R1008 = (t0 + 0x1C);
+     if ((*(int *)(((t0 + 0x1C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x1C) + 0x0))));
++        bandPart(t0, 0x1C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 1:
+@@ -474,13 +476,13 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 16))));
+     R1008 = (t0 + 0x18);
+     if ((*(int *)(((t0 + 0x18) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x18) + 0x0))));
++        bandPart(t0, 0x18);                                   /* joint-band layer */
+     }
+     nlTranslate(2.5144999f, 0.0f, 0.0f);
+     fcvRotate(((a4 + 0x3C) + 0x48));
+     R1008 = (t0 + 0x14);
+     if ((*(int *)(((t0 + 0x14) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x14) + 0x0))));
++        bandPart(t0, 0x14);                                   /* joint-band layer */
+     }
+     if ((((((struct o0_int *)0xC13ED98)->v)) != 0) && (a5 == 35)) {
+         nlObjPutUseViewMatrix(0xC4FA698);
+@@ -492,7 +494,7 @@ int FcvPlayBuffer(int a4, int a5)
+     fcvRotate(((a4 + 0x3C) + 0x54));
+     R1008 = (t0 + 0x3C);
+     if ((*(int *)(((t0 + 0x3C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x3C) + 0x0))));
++        bandPart(t0, 0x3C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 2:
+@@ -559,7 +561,7 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 12))));
+     R1008 = (t0 + 0x2C);
+     if ((*(int *)(((t0 + 0x2C) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x2C) + 0x0))));
++        bandPart(t0, 0x2C);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 25:
+@@ -579,13 +581,13 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 16))));
+     R1008 = (t0 + 0x28);
+     if ((*(int *)(((t0 + 0x28) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x28) + 0x0))));
++        bandPart(t0, 0x28);                                   /* joint-band layer */
+     }
+     nlTranslate(4.24659967f, 0.0f, 0.0f);
+     fcvRotate(((a4 + 0x3C) + 0x6C));
+     R1008 = (t0 + 0x24);
+     if ((*(int *)(((t0 + 0x24) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x24) + 0x0))));
++        bandPart(t0, 0x24);                                   /* joint-band layer */
+     }
+     nlPopMatrix(0x1);
+     nlPopMatrix(0x1);
+@@ -598,7 +600,7 @@ int FcvPlayBuffer(int a4, int a5)
+     nlRotateAZ((*(int *)(((int)stk + 12))));
+     R1008 = (t0 + 0x38);
+     if ((*(int *)(((t0 + 0x38) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x38) + 0x0))));
++        bandPart(t0, 0x38);                                   /* joint-band layer */
+     }
+     switch (a5) {
+     case 25:
+@@ -617,15 +619,15 @@ int FcvPlayBuffer(int a4, int a5)
+     nlTranslate(4.05099964f, 0.0f, 0.0f);
+     nlRotateAZ((*(int *)(((int)stk + 16))));
+     if ((*(int *)(((t0 + 0x34) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x34) + 0x0))));
++        bandPart(t0, 0x34);                                   /* joint-band layer */
+     }
+     nlTranslate(4.24659967f, 0.0f, 0.0f);
+     fcvRotate(((a4 + 0x3C) + 0x84));
+     if ((*(int *)(((t0 + 0x30) + 0x0))) != 0) {
+-        nlObjPutUseViewMatrix((*(int *)(((t0 + 0x30) + 0x0))));
++        bandPart(t0, 0x30);                                   /* joint-band layer */
+     }
+     nlPopMatrix(0x1);
+     nlPopMatrix(0x1);
+     nlPopMatrix(0x1);
+-    return (nlPopMatrix(0x1));
++    return bandDraw(t0, nlPopMatrix(0x1));                   /* joint-band layer */
+ }
+diff --git a/src/mod_jointband.c b/src/mod_jointband.c
+new file mode 100644
+index 0000000..978362a
+--- /dev/null
++++ b/src/mod_jointband.c
+@@ -0,0 +1,192 @@
++/* joint-band layer: the triangles across a character's joints, moved every frame with the bones their corners hang on. A character's parts are
++   rigid, one a bone: where two meet, a bent joint opens a gap, and the band closes it.
++
++   humanDraw, VSklIpPlay and FcvPlayBuffer hand each part's draw to bandPart, which keeps the matrix the part is drawn at (the camera's, the
++   body's and the bones' down to it); after the last part and its pop, bandDraw puts each band vertex at its bone's matrix, brought back into
++   the caller's (the camera's and the body's), and draws the band there, lit as the parts are. A character whose parts are not in one of
++   bandFiles draws as the game does.
++
++   A driver file, in RAM as the mod's tool writes it: word 0 "DRVR", word 3 its size in bytes, word 5 how many parts, then from word 6 a pair
++   for each part (its number, its model's offset in the file). The band is part 24: a model with a record for each texture, and after its
++   closing 0 word its table: "BAND", how many vertices, then 16 bytes for each, in the order the records have them: x, y, z in the bone's
++   axes, the normal in three signed bytes, and the bone (the part's number, 0 to 15). */
++#include "mod_jointband.h"
++
++extern void nlObjPutUseViewMatrix(void *model);
++int nlGetMatrix(int);
++extern float _builtin_sqrtf(float);
++
++#define BAND_DRIVER     0x52565244u                     /* "DRVR": a driver file */
++#define BAND_MAGIC      0x444E4142u                     /* "BAND": the band's table */
++#define BAND_PART       24                              /* the band's part number in the file */
++
++static float bandM[16 * 16] = { 0.0f };                 /* each part's matrix as it was drawn, 16 floats a part (nlGetMatrix's order) */
++static float bandC[16 * 16] = { 0.0f };                 /* the same in the caller's axes */
++static unsigned int bandSeen = 0;                       /* the parts drawn since the last bandDraw, a bit each */
++
++/* Where the mod's driver files are in RAM: add each with bandAdd once it is read. */
++static unsigned int *bandFiles[BAND_FILES];
++
++void bandAdd(void *file)
++{
++    int k;
++
++    for (k = 0; k < BAND_FILES; k++)
++        if (!bandFiles[k] || bandFiles[k] == (unsigned int *)file) {
++            bandFiles[k] = (unsigned int *)file;
++            return;
++        }
++}
++
++/* The driver file a character's part table points into, or 0. */
++static unsigned int *bandFile(unsigned int *tbl)
++{
++    unsigned int *f;
++    int k;
++
++    for (k = 0; k < BAND_FILES; k++) {
++        f = bandFiles[k];
++        if (f && f[0] == BAND_DRIVER && tbl[1] >= (unsigned int)f && tbl[1] < (unsigned int)f + f[3])
++            return f;
++    }
++    return 0;
++}
++
++/* A part's draw in humanDraw, VSklIpPlay or FcvPlayBuffer: part off / 4 of the table tbl, at the current matrix. */
++void bandPart(int tbl, int off)
++{
++    if (bandFile((unsigned int *)tbl)) {
++        nlGetMatrix((int)&bandM[(off >> 2) * 16]);
++        bandSeen |= 1u << (off >> 2);
++    }
++    nlObjPutUseViewMatrix(*(void **)(tbl + off));
++}
++
++/* out = a * b, 4 x 4, column by column (the game's order: element (row r, column c) at 4c + r) */
++static void bandMul(float *out, float *a, float *b)
++{
++    int r, c, k;
++
++    for (c = 0; c < 4; c++)
++        for (r = 0; r < 4; r++) {
++            out[4 * c + r] = 0.0f;
++            for (k = 0; k < 4; k++)
++                out[4 * c + r] += a[4 * k + r] * b[4 * c + k];
++        }
++}
++
++/* The inverse of an affine matrix (its last row 0 0 0 1), the same order. */
++static void bandInv(float *out, float *m)
++{
++    float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10], det;
++    int r;
++
++    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
++    if (det == 0.0f)
++        det = 1.0f;
++    out[0] = (e * i - f * h) / det;  out[4] = (c * h - b * i) / det;  out[8] = (b * f - c * e) / det;
++    out[1] = (f * g - d * i) / det;  out[5] = (a * i - c * g) / det;  out[9] = (c * d - a * f) / det;
++    out[2] = (d * h - e * g) / det;  out[6] = (b * g - a * h) / det;  out[10] = (a * e - b * d) / det;
++    out[3] = out[7] = out[11] = 0.0f;
++    out[15] = 1.0f;
++    for (r = 0; r < 3; r++)
++        out[12 + r] = -(out[r] * m[12] + out[4 + r] * m[13] + out[8 + r] * m[14]);
++}
++
++/* After the last part's pop (its return value passed through): the band of the file the table points into, at its bones. */
++int bandDraw(int tblI, int ret)
++{
++    static float B[16] = { 0.0f }, Bi[16] = { 0.0f };
++    unsigned int *o = bandFile((unsigned int *)tblI), *m = 0, *t, *rec, *v;
++    unsigned char *e;
++    unsigned int need = 0, p;
++    int i, k, n, cnt;
++    float *C, x, y, z, nx, ny, nz, l, lo[3], hi[3], r2;
++    union { float f; unsigned int u; } w;
++
++    if (!o) {
++        bandSeen = 0;
++        return ret;
++    }
++    for (i = 0; i < (int)o[5]; i++)
++        if (o[6 + 2 * i] == BAND_PART)
++            m = (unsigned int *)((unsigned char *)o + o[7 + 2 * i]);
++    if (!m) {
++        bandSeen = 0;
++        return ret;
++    }
++    for (p = 24; m[p / 4]; p += 0x50 + m[(p + 0x4C) / 4])
++        ;                                               /* the model's closing word, then its table */
++    t = m + p / 4 + 1;
++    if (t[0] != BAND_MAGIC) {
++        bandSeen = 0;
++        return ret;
++    }
++    cnt = (int)t[1];
++    e = (unsigned char *)(t + 2);
++    for (k = 0; k < cnt; k++)
++        need |= 1u << (e[16 * k + 15] & 15);
++    if ((bandSeen & need) != need) {                    /* a bone not drawn this time: no band (its corners would be stale) */
++        bandSeen = 0;
++        return ret;
++    }
++    nlGetMatrix((int)B);                                /* the caller's matrix: the camera's and the body's */
++    bandInv(Bi, B);
++    for (i = 0; i < 16; i++)
++        if (need & (1u << i))
++            bandMul(&bandC[16 * i], Bi, &bandM[16 * i]);
++    k = 0;
++    lo[0] = lo[1] = lo[2] = 1.0e9f;
++    hi[0] = hi[1] = hi[2] = -1.0e9f;
++    for (p = 24; m[p / 4]; p += 0x50 + m[(p + 0x4C) / 4]) {
++        rec = m + p / 4;
++        v = rec + 0x50 / 4;
++        while (v < rec + (0x50 + rec[0x4C / 4]) / 4) {
++            n = (int)v[1];
++            v += 2;
++            for (i = 0; i < n && k < cnt; i++, k++, v += 8) {
++                float *q = (float *)(e + 16 * k);
++                signed char *s = (signed char *)(e + 16 * k + 12);
++
++                C = &bandC[16 * (e[16 * k + 15] & 15)];
++                x = C[0] * q[0] + C[4] * q[1] + C[8] * q[2] + C[12];
++                y = C[1] * q[0] + C[5] * q[1] + C[9] * q[2] + C[13];
++                z = C[2] * q[0] + C[6] * q[1] + C[10] * q[2] + C[14];
++                nx = C[0] * s[0] + C[4] * s[1] + C[8] * s[2];
++                ny = C[1] * s[0] + C[5] * s[1] + C[9] * s[2];
++                nz = C[2] * s[0] + C[6] * s[1] + C[10] * s[2];
++                l = nx * nx + ny * ny + nz * nz;
++                l = l > 0.0f ? 1.0f / _builtin_sqrtf(l) : 0.0f;
++                w.f = x;
++                v[0] = w.u | 1;                         /* bit 0 of the x word: a full vertex */
++                ((float *)v)[1] = y;
++                ((float *)v)[2] = z;
++                ((float *)v)[3] = nx * l;
++                ((float *)v)[4] = ny * l;
++                ((float *)v)[5] = nz * l;
++                if (x < lo[0]) lo[0] = x;
++                if (x > hi[0]) hi[0] = x;
++                if (y < lo[1]) lo[1] = y;
++                if (y > hi[1]) hi[1] = y;
++                if (z < lo[2]) lo[2] = z;
++                if (z > hi[2]) hi[2] = z;
++            }
++        }
++    }
++    r2 = 0.0f;                                          /* every record's sphere and the model's: the box round them all */
++    for (i = 0; i < 3; i++)
++        r2 += (hi[i] - lo[i]) * (hi[i] - lo[i]);
++    r2 = 0.5f * _builtin_sqrtf(r2) + 1.0f;
++    for (p = 24; m[p / 4]; p += 0x50 + m[(p + 0x4C) / 4]) {
++        rec = m + p / 4;
++        for (i = 0; i < 3; i++)
++            ((float *)rec)[4 + i] = 0.5f * (lo[i] + hi[i]);
++        ((float *)rec)[7] = r2;
++    }
++    for (i = 0; i < 3; i++)
++        ((float *)m)[2 + i] = 0.5f * (lo[i] + hi[i]);
++    ((float *)m)[5] = r2;
++    nlObjPutUseViewMatrix((void *)m);
++    bandSeen = 0;
++    return ret;
++}
+diff --git a/src/mod_jointband.h b/src/mod_jointband.h
+new file mode 100644
+index 0000000..7a9a0a4
+--- /dev/null
++++ b/src/mod_jointband.h
+@@ -0,0 +1,9 @@
++/* joint-band layer: bandAdd tells it where a driver file with a band is in RAM (mod_jointband.c has the file's layout). */
++#ifndef JOINTBAND_H
++#define JOINTBAND_H
++
++#define BAND_FILES      4                               /* driver files at most */
++
++void bandAdd(void *file);
++
++#endif

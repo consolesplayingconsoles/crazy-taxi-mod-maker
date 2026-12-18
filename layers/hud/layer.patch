@@ -1,0 +1,106 @@
+diff --git a/src/game_p.c b/src/game_p.c
+index 9777577..7598d98 100644
+--- a/src/game_p.c
++++ b/src/game_p.c
+@@ -269,6 +269,7 @@ extern int pdGetPeripheral(int port);
+ extern void PutRenderTexture(int mode);
+ extern void nlRenderTextureEnd(void);
+ 
++extern int hudHideGear;                             /* hud layer */
+ /* Game 2, or menu mode 1 set: Put_Remain_Time_Mode2; otherwise Put_Remain_Time; the gear box either way. */
+ void Put_Default2_Sprite(void)
+ {
+@@ -277,7 +278,8 @@ void Put_Default2_Sprite(void)
+     } else {
+         Put_Remain_Time();
+     }
+-    Put_GearBox();
++    if (!hudHideGear)                               /* hud layer */
++        Put_GearBox();
+ }
+ 
+ /* Run frames (gdc_CourseLoadExec, then a flip) until the busy flag at 0C26E0F8 drops; at least one. */
+diff --git a/src/gen_ahy.c b/src/gen_ahy.c
+index e3f5a13..4f16675 100644
+--- a/src/gen_ahy.c
++++ b/src/gen_ahy.c
+@@ -3,6 +3,7 @@
+ 
+ int GetMenuMode(int);
+ int Put_GearBox(void);
++extern int hudHideGear;                             /* hud layer */
+ int Put_Remain_Time(void);
+ extern int Put_Remain_Time_Mode2();
+ int Put_TotalDrum_Update(void);
+@@ -23,5 +24,5 @@ int Put_Default_Sprite(int a4, int a5, int a6, int a7, float f4, float f5, float
+     } else {
+         t7 = ((int (*)(int, int, int, int, float, float, float))(Put_Remain_Time_Mode2))(a4, a5, a6, a7, f4, f5, f6);
+     }
+-    return Put_GearBox();
++    return hudHideGear ? 0 : Put_GearBox();         /* hud layer */
+ }
+diff --git a/src/gen_mr.c b/src/gen_mr.c
+index 9ad4382..69acd67 100644
+--- a/src/gen_mr.c
++++ b/src/gen_mr.c
+@@ -38,6 +38,7 @@ struct o4_int { char p[0x4]; int v; };
+ struct o8_int { char p[0x8]; int v; };
+ 
+ 
++void hudFrame(int);                                 /* hud layer */
+ int gameStateDrive(void)
+ {
+     int t0;
+@@ -116,7 +117,7 @@ int gameStateDrive(void)
+         *(unsigned int *)0xC0E5320 = ((int)((int)((*(int *)0xC0E5320) + 0x1) % (int)0x2));
+     }
+     if ((*(int *)0xC0E5320) != 0) {
+-        hudDraw(0xC0E5320);
++        hudFrame(0xC0E5320);                            /* hud layer: the HUD, then the mod's (mod_hud.c) */
+     } else {
+         t80 = 0xC0E5320;
+     }
+diff --git a/src/mod_hud.c b/src/mod_hud.c
+new file mode 100644
+index 0000000..41b20cf
+--- /dev/null
++++ b/src/mod_hud.c
+@@ -0,0 +1,38 @@
++/* hud layer: switches for the HUD's parts and the mod's own drawing over it.
++
++   The game draws the HUD (hudDraw) at the end of each driving frame; here hudFrame draws it, then hudMod: the mod draws its own
++   there, with hudText. hudHideGear keeps the gear box (Put_GearBox) off screen. */
++int pfSetFont(int);
++int pfSize(float, float);
++int pfSetZ(float);
++void pfColor(int a, int b, int c, int d);
++int pfTextPut(int a4, int a5, int a6);
++void pfTextCenterPut(int x, int y, char *s);
++int hudDraw();
++
++int hudHideGear;
++
++/* Text in the HUD's font at x, y (640x480), in one colour (ARGB); centred on x if centre is set. */
++void hudText(int x, int y, unsigned int colour, char *text, int centre)
++{
++    pfSetFont(0);
++    pfSize(1.0f, 1.0f);
++    pfSetZ(0.15f);
++    pfColor(colour, colour, colour, colour);
++    if (centre)
++        pfTextCenterPut(x, y, text);
++    else
++        pfTextPut(x, y, (int)text);
++}
++
++/* The mod's own drawing over the HUD, every driving frame: edit this. */
++void hudMod(void)
++{
++}
++
++/* In place of the frame's hudDraw call: the HUD, then the mod's. */
++void hudFrame(int a)
++{
++    hudDraw(a);
++    hudMod();
++}

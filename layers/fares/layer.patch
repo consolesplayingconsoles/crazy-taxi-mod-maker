@@ -1,0 +1,381 @@
+diff --git a/src/gen_gx.c b/src/gen_gx.c
+index 7dd7ea9..c495ff0 100644
+--- a/src/gen_gx.c
++++ b/src/gen_gx.c
+@@ -45,6 +45,7 @@ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5);
+    leaves whatever register it last wrote, so the result is void here. Every use of the value the original re-reads from memory
+    (**(R14 + 0x198)) is written as that read: the hoisted variable h0 was only set on one path, and the get-off count and the
+    replay passenger number came out 0 on the others (directed cases 30 and 57). */
++extern int faresOn;                                 /* fares layer */
+ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5)
+ {
+     int h0;
+@@ -172,6 +173,15 @@ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5)
+     L_C0248EA:;
+     goto L_C024D66;
+     L_C024D66:;
++    /* fares layer: once the customer is aboard (phase 2: riding to the destination), whatever path got here (the city's road polyline, its
++       waypoints, the spline lines of Arcade), the target of the bearing and of the distance below (the arrow's colour, the drop-off test, the
++       stop's area) is the customer's destination, at the car's height: the city's roads are not the mod's. Before that (phase 0, 1) the
++       target is the waiting customer, as the game has it: the pick-up measures the distance to it. */
++    if (faresOn && (*(int *)((R14 + 0x174))) >= 2) {
++        { struct mv3 { int w[3]; }; *(struct mv3 *)((((int)stk + 8) + 0x28)) = *(struct mv3 *)(((*(int *)((R14 + 0x198))) + 0x4)); }
++        *(float *)(((int)stk + 52)) = (*(float *)(((int)stk + 40)));
++        TOANG2(((int)stk + 8), ((-(*(float *)(((int)stk + 48)))) + (*(float *)(((int)stk + 36)))), ((*(float *)(((int)stk + 56))) - (*(float *)(((int)stk + 44)))));
++    }
+     HomingAngle1((*(short *)(((int)stk + 8))), (0x182 + R14), 0.0799999982f);
+     t22 = nlLength((((int)stk + 8) + 0x28), (((int)stk + 8) + 0x1C));
+     *(unsigned short *)0xC2AE344 = (*(short *)(((int)stk + 8)));
+@@ -396,7 +406,7 @@ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5)
+     kyakuTaskPut((*(short *)((R14 + 0x182))), 0x1, F15);
+     goto L_C025328;
+     L_C025162:;
+-    if ((!(_builtin_fabsf((*(float *)(((*(int *)((R14 + 0x18))) + 0x15C)))) > 0.149999991f))) goto L_C025176;
++    if ((!(_builtin_fabsf((*(float *)(((*(int *)((R14 + 0x18))) + 0x15C)))) > (faresOn ? 2.0f : 0.149999991f)))) goto L_C025176;    /* fares layer */
+     goto L_C025172;
+     L_C025172:;
+     goto L_C025284;
+@@ -569,12 +579,12 @@ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5)
+     goto L_C024EE8;
+     L_C024EE8:;
+     F1 = (0.149999991f);
+-    if ((_builtin_fabsf((*(float *)(((*(int *)((R14 + 0x18))) + 0x15C)))) > 0.149999991f)) goto L_C024F1C;
++    if ((_builtin_fabsf((*(float *)(((*(int *)((R14 + 0x18))) + 0x15C)))) > (faresOn ? 2.0f : 0.149999991f))) goto L_C024F1C;    /* fares layer: speed 0.15, or 2.0 */
+     goto L_C024EF8;
+     L_C024EF8:;
+     u277 = *(float *)(((*(int *)((R14 + 0x18))) + 0x7C));
+     u278 = *(float *)(((*(int *)((R14 + 0x14))) + 0xC));
+-    t279 = !(50.0f > _builtin_fabsf((u278 - u277)));
++    t279 = !((faresOn ? 200.0f : 50.0f) > _builtin_fabsf((u278 - u277)));
+     F0 = (_builtin_fabsf((u278 - u277)));
+     if (t279) goto L_C024F1C;
+     goto L_C024F10;
+@@ -870,7 +880,7 @@ void kyakuTaskExec(int a4, int a5, int a6, int a7, float f4, float f5)
+     L_C024982:;
+     goto L_C024AAA;
+     L_C024AAA:;
+-    if (((*(int *)((R12 + 0x0))) == 0)) goto L_C024AB4;
++    if (((*(int *)((R12 + 0x0))) == 0) && !faresOn) goto L_C024AB4;    /* fares layer: no road polyline to follow (0C2A1B28) */
+     goto L_C024AB0;
+     L_C024AB0:;
+     goto L_C024BE6;
+diff --git a/src/gen_hh.c b/src/gen_hh.c
+index 2f6b715..00a7e1b 100644
+--- a/src/gen_hh.c
++++ b/src/gen_hh.c
+@@ -2,6 +2,7 @@
+    to the game or library function at the address, with the arguments in r4-r7 and fr4-fr11 as set. */
+ 
+ int Psg_Init(int, int, int);
++int fareLook(int);                                  /* fares layer: who the customer is drawn as */
+ int Psg_SetPosPtrSet(int, int);
+ int set_event(int, int);
+ void kyakuTaskStart(int a4, int a5, int a6);
+@@ -36,7 +37,7 @@ void kyakuTaskStart(int a4, int a5, int a6)
+         (((struct o19C_uint *)(t0))->v) = t3;
+         t4 = *(signed char *)((((a4 + 0x18) + t3) + 0x0));
+         (((struct o198_uint *)(t0))->v) = (((short)((((t4 << 1) + t4) << 2) << 1) + 0xC1794F0) + 0x18);
+-        Psg_Init((t0 + 0x1C), (*(int *)((((*(int *)(((*(int *)((t0 + 0x14))) + 0x4))) << 2) + 0xC08A9B8))), (*(int *)((((((struct o198_int *)(t0))->v)) + 0x0))));
++        Psg_Init((t0 + 0x1C), fareLook((*(int *)((((*(int *)(((*(int *)((t0 + 0x14))) + 0x4))) << 2) + 0xC08A9B8)))), (*(int *)((((((struct o198_int *)(t0))->v)) + 0x0))));
+         Psg_SetPosPtrSet((t0 + 0x1C), ((*(int *)((t0 + 0x14))) + 0x8));
+         (((struct o178_float *)(t0))->v) = 0.699999988f;
+         (((struct o17C_float *)(t0))->v) = 35.0f;
+diff --git a/src/gen_jj.c b/src/gen_jj.c
+index a6e80f8..ad0bd33 100644
+--- a/src/gen_jj.c
++++ b/src/gen_jj.c
+@@ -115,6 +115,7 @@ int gameState0(float f4)
+         PutCourse_Init(((((struct o0_int *)0xC1EE20C)->v)));
+         nd_peopleInitialize(0x46);
+     }
++    { void faresPlace(void); faresPlace(); }            /* fares layer: the mod's customers and stops */
+     init_CarMain();
+     if (((((struct o4_int *)0xC1EE20C)->v)) == 2) {
+         Init_DCmini();
+diff --git a/src/gen_rm.c b/src/gen_rm.c
+index 66afba0..24b4254 100644
+--- a/src/gen_rm.c
++++ b/src/gen_rm.c
+@@ -20,6 +20,7 @@ struct o8_int { char p[0x8]; int v; };
+ struct o8_uint { char p[0x8]; unsigned int v; };
+ 
+ 
++extern int faresOn;                                 /* fares layer */
+ int exec_KyakuMain(int a4, int a5, int a6, int a7, float f4, float f5)
+ {
+     int t0;
+@@ -86,9 +87,10 @@ int exec_KyakuMain(int a4, int a5, int a6, int a7, float f4, float f5)
+     L_C026420:;
+     *(unsigned int *)0xC1794EC = ((*(int *)0xC1794EC) + 0x1);
+     (((struct o18_uint *)0xC179820)->v) = (((((struct o18_int *)0xC179820)->v)) + 0x1);
+-    t19 = PutLandmark(((((struct o0_int *)0xC0E49DC)->v)), R5, R6, a7, F4, f5);
++    if (!faresOn)                                   /* fares layer: no destination card off the city */
++        t19 = PutLandmark(((((struct o0_int *)0xC0E49DC)->v)), R5, R6, a7, F4, f5);
+     (((struct o4_uint *)0xC0E49DC)->v) = (((((struct o4_int *)0xC0E49DC)->v)) + 0x1);
+-    return t19;
++    return faresOn ? 0 : t19;
+     L_C0261AC:;
+     F15 = (0.0f);
+     goto L_C0261AE;
+@@ -223,7 +225,7 @@ int exec_KyakuMain(int a4, int a5, int a6, int a7, float f4, float f5)
+     R4 = ((R4 - R5));
+     goto L_C02628A;
+     L_C02628A:;
+-    if (((int)R4 < (int)0x8)) goto L_C026294;
++    if (((int)R4 < (int)0x8) || faresOn) goto L_C026294;    /* fares layer: the car is on no course of the city, only the distance counts */
+     goto L_C026290;
+     L_C026290:;
+     goto L_C026414;
+diff --git a/src/mod_fares.c b/src/mod_fares.c
+new file mode 100644
+index 0000000..d4a8926
+--- /dev/null
++++ b/src/mod_fares.c
+@@ -0,0 +1,203 @@
++/* fares layer: customers and destinations on a map of the mod's own.
++
++   faresPlace runs at a run's start (gameState0, before init_CarMain and init_KyakuMain, which read the tables): the stops (where customers
++   want to go) and the requests (the customers) are written over the game's for the mode, in Arcade and Original. The executable's tables
++   are changed in place: they stay changed until the game is loaded again. While faresOn is 1, kyakuTaskExec aims at the destination itself
++   and takes a wider speed and height for boarding, and no destination card is shown. */
++#include "mod_fares.h"
++
++float *GetCollision2D(float *pos, float tol);
++float nlFastSin(int);
++float nlFastCos(int);
++extern float _builtin_sqrtf(float);
++
++#define STOPS_MOST      33
++#define GAME_NO         (*(int *)0x0C1EE210)
++#define MINIGAME_NO     (*(int *)0x0C1EE214)
++#define COURSE_MODE     (*(int *)0x0C1EE20C)
++#define REVERSE_MODE    (*(int *)0x0C17948C)
++#define FRAMES          (*(int *)0x0C1EE330)
++#define TIMER           (*(volatile unsigned int *)0xFFD8000C)     /* TMU0's counter: it keeps counting whatever the game does */
++
++float *fareSpots;
++int fareSpotCount;
++float *fareStops;
++int fareStopCount;
++int fareRandom = 1;
++int fareCount = 40;
++int fareTries = 64;
++float fareMinTrip = 1500.0f;
++float fareStopRadius = 60.0f;
++int (*fareCharacter)(int character);
++int faresOn;
++
++/* kyakuTaskStart: who a customer is drawn as */
++int fareLook(int character)
++{
++    return fareCharacter ? fareCharacter(character) : character;
++}
++
++unsigned int ctRand(unsigned int *seed)
++{
++    *seed = *seed * 1103515245u + 12345u;
++    return (*seed >> 16) & 0x7FFF;
++}
++
++/* corner k of n on a circle of radius r */
++static void ctStopPoint(int k, int n, float r, float *dx, float *dz)
++{
++    int a = (k * 65536) / n;
++
++    *dx = r * nlFastCos(a);
++    *dz = r * nlFastSin(a);
++}
++
++static float ctLength2D(float dx, float dz)
++{
++    return _builtin_sqrtf(dz * dz + dx * dx);
++}
++
++/* the ground's height under (x, z), or dflt where there is none */
++float ctGround(float x, float z, float dflt)
++{
++    float pos[3];
++    float *res;
++
++    pos[0] = x;
++    pos[1] = 1000.0f;
++    pos[2] = z;
++    res = GetCollision2D(pos, 20.0f);
++    return (*(int *)((char *)res + 0x1C) == -1) ? dflt : res[1];
++}
++
++/* Stop `id`: the polygon of radius r centred on (cx, cz), written to both polygon tables, the one the game tests and the one it draws the
++   stop's ring and curtain from. The ring and the curtain are a metre high, so each corner stands on the ground below it (cy where there is
++   none). */
++void ctPlaceStop(int *list, int *dlist, int id, float cx, float cz, float cy, float r)
++{
++    int t, k, n;
++    float dx, dz, *pts;
++    int *lists[2];
++
++    lists[0] = list;
++    lists[1] = dlist;
++    for (t = 0; t < 2; t++) {
++        n = lists[t] ? lists[t][2 * id] : 0;
++        pts = lists[t] ? (float *)lists[t][2 * id + 1] : 0;
++        if (n <= 0 || !pts)
++            continue;
++        for (k = 0; k < n; k++) {
++            ctStopPoint(k, n, r, &dx, &dz);
++            pts[3 * k] = cx + dx;
++            pts[3 * k + 2] = cz + dz;
++            pts[3 * k + 1] = ctGround(pts[3 * k], pts[3 * k + 2], cy) + 2.0f;
++        }
++    }
++}
++
++/* A customer waiting at (cx, cz), the request e: its three destinations (the stop ids at +0x18, the route lengths to them at +0x1C: the
++   fare and the time) are chosen among the count stops (sx, sz) at least mintrip away from it (the farthest ones, if fewer are). */
++void ctDestinations(float *e, signed char *dest, float cx, float cz, float *sx, float *sz, int count, float mintrip, unsigned int *seed)
++{
++    float dd[STOPS_MOST];
++    int cand[STOPS_MOST], j, k, b;
++
++    for (j = 0; j < count; j++) {
++        cand[j] = j;
++        dd[j] = ctLength2D(sx[j] - cx, sz[j] - cz);
++    }
++    for (j = 0; j < count; j++)                         /* far first */
++        for (k = j + 1; k < count; k++)
++            if (dd[cand[k]] > dd[cand[j]]) {
++                b = cand[j];
++                cand[j] = cand[k];
++                cand[k] = b;
++            }
++    for (j = 0, b = 0; j < count; j++)
++        if (dd[cand[j]] >= mintrip)
++            b++;
++    if (b < 3)
++        b = count < 3 ? count : 3;
++    for (k = 0; k < 3; k++) {
++        j = cand[(int)(ctRand(seed) % (unsigned int)b)];
++        dest[k] = (signed char)j;
++        e[7 + k] = dd[j];
++    }
++}
++
++/* Customer i's place in fareSpots: the list's, or of fareTries random ones the farthest from the i customers already in the table. */
++static int farePick(int i, unsigned int tab, unsigned int *seed)
++{
++    float closest, farthest = -1.0f, d, *e, *at;
++    int tries, k, t, pick = 0;
++
++    if (!fareRandom)
++        return i;
++    for (tries = 0; tries < fareTries || tries == 0; tries++) {
++        t = (int)(ctRand(seed) % (unsigned int)fareSpotCount);
++        at = fareSpots + 3 * t;
++        closest = 1.0e12f;
++        for (k = 0; k < i; k++) {
++            e = (float *)(tab + 0x28 * k);
++            d = (at[0] - e[2]) * (at[0] - e[2]) + (at[2] - e[4]) * (at[2] - e[4]);
++            if (d < closest)
++                closest = d;
++        }
++        if (closest > farthest) {
++            farthest = closest;
++            pick = t;
++        }
++    }
++    return pick;
++}
++
++/* gameState0, before init_CarMain. The stop tables: for each Game_No a table for each MiniGame_No, of 8 bytes a stop (points, pointer).
++   The requests exec_KyakuMain reads: 0x28 bytes each. */
++void faresPlace(void)
++{
++    unsigned int seed = ((unsigned int)FRAMES ^ TIMER) * 2654435761u + 12345u, tab;
++    float sx[STOPS_MOST], sz[STOPS_MOST], *places = fareStops ? fareStops : fareSpots, *at, *e;
++    int nplaces = fareStops ? fareStopCount : fareSpotCount;
++    int count, *list, *dlist, i, n, most = 246;
++
++    faresOn = 0;
++    if (!fareSpots || fareSpotCount <= 0 || nplaces <= 0 || GAME_NO > 1 || COURSE_MODE > 1)
++        return;
++    count = *(int *)(*(int *)(0x0C0ED9D4 + 4 * GAME_NO) + 4 * MINIGAME_NO);
++    list = (int *)*(int *)(*(int *)(0x0C0ED974 + 4 * GAME_NO) + 4 * MINIGAME_NO);       /* the one the game tests */
++    dlist = (int *)*(int *)(*(int *)(0x0C0ED9C8 + 4 * GAME_NO) + 4 * MINIGAME_NO);      /* the one it draws */
++    if (count <= 0 || count > STOPS_MOST || !list)
++        return;
++    if (COURSE_MODE == 0) {
++        tab = REVERSE_MODE == 1 ? 0x0C0DD678u : 0x0C0DB008u;
++        if (REVERSE_MODE == 1)
++            most = 202;
++    } else
++        tab = REVERSE_MODE == 1 ? 0x0C0E1C78u : 0x0C0DF608u;
++    for (i = 0; i < count; i++) {
++        at = places + 3 * (fareRandom ? (int)(ctRand(&seed) % (unsigned int)nplaces) : i % nplaces);
++        sx[i] = at[0];
++        sz[i] = at[2];
++        ctPlaceStop(list, dlist, i, at[0], at[2], ctGround(at[0], at[2], at[1]), fareStopRadius);
++    }
++    n = fareCount < 1 ? 1 : fareCount;
++    if (n > most)
++        n = most;
++    if (n > fareSpotCount)
++        n = fareSpotCount;
++    for (i = 0; i < most; i++) {
++        e = (float *)(tab + 0x28 * i);
++        if (i >= n) {                                   /* not used: where no customer is ever started */
++            e[2] = 1.0e6f;
++            e[3] = 0.0f;
++            e[4] = 1.0e6f;
++            continue;
++        }
++        at = fareSpots + 3 * farePick(i, tab, &seed);
++        e[2] = at[0];
++        e[3] = ctGround(at[0], at[2], at[1]);
++        e[4] = at[2];
++        ctDestinations(e, (signed char *)(tab + 0x28 * i + 0x18), at[0], at[2], sx, sz, count, fareMinTrip, &seed);
++    }
++    faresOn = 1;
++}
+diff --git a/src/mod_fares.h b/src/mod_fares.h
+new file mode 100644
+index 0000000..215b867
+--- /dev/null
++++ b/src/mod_fares.h
+@@ -0,0 +1,25 @@
++/* fares layer: the customers and their destinations at the mod's places (mod_fares.c). With fareSpots 0 the game's own are left alone. */
++#ifndef FARES_H
++#define FARES_H
++
++/* What a mod sets before a run starts. A place is x, y, z; each one floor the cab can reach, clear of the walls. */
++extern float *fareSpots;                                /* the places customers wait at, or 0: the game's customers and stops */
++extern int fareSpotCount;
++extern float *fareStops;                                /* the places they want to go to, or 0: the same places */
++extern int fareStopCount;
++extern int fareRandom;                                  /* 1: random places each run; 0: the lists in their order */
++extern int fareCount;                                   /* how many customers (at most one a place, and the request table's count) */
++extern int fareTries;                                   /* random: of this many places, the one farthest from the customers placed */
++extern float fareMinTrip;                               /* a destination is at least this far from its customer */
++extern float fareStopRadius;                            /* a stop's radius */
++extern int (*fareCharacter)(int character);             /* the character a customer is drawn as, or 0: the game's */
++
++extern int faresOn;                                     /* 1 in a run with the mod's places (faresPlace sets it) */
++
++void faresPlace(void);
++void ctPlaceStop(int *list, int *dlist, int id, float cx, float cz, float cy, float r);
++void ctDestinations(float *e, signed char *dest, float cx, float cz, float *sx, float *sz, int count, float mintrip, unsigned int *seed);
++float ctGround(float x, float z, float dflt);
++unsigned int ctRand(unsigned int *seed);
++
++#endif
+diff --git a/src/psg_b.c b/src/psg_b.c
+index 2cabe98..e2c9f2f 100644
+--- a/src/psg_b.c
++++ b/src/psg_b.c
+@@ -117,7 +117,7 @@ void Psg_Execute(int task, float dist)
+         if (MAIN_MODE == 1) {
+             B(0x149) |= 1;
+             *(int *)0x0C0E49DC = I(0x140);
+-            SetLandmark(0);
++            { extern int faresOn; if (!faresOn) SetLandmark(0); }   /* fares layer: no destination card off the city */
+         }
+         break;
+ 

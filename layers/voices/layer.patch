@@ -1,0 +1,132 @@
+diff --git a/src/game_p.c b/src/game_p.c
+index 47d4c1d..78d93ed 100644
+--- a/src/game_p.c
++++ b/src/game_p.c
+@@ -357,7 +357,9 @@ void Voice_Request(int voice, int ch, int a, int b)
+     int *slot = (int *)(0x0C2AEBE0 + ch * 16);
+ 
+     if (*(int *)0x0C1EE234 == 1) {
+-        if (*(int *)0x0C2A4E50 != 0 && ch != 0) {
++        extern int voicesOff;                       /* voices layer */
++
++        if ((*(int *)0x0C2A4E50 != 0 || voicesOff) && ch != 0) {     /* voices layer: VOICES OFF */
+             return;
+         }
+     } else {
+diff --git a/src/gen_wl.c b/src/gen_wl.c
+index ca47561..493d67f 100644
+--- a/src/gen_wl.c
++++ b/src/gen_wl.c
+@@ -78,6 +78,7 @@ void MainLoop(int a4, float f4, float f5, float f6)
+     nlObjPutSetFadeColor(F15, F15, F15);
+     CheckSoftReset();
+     CheckDrive();
++    { void voicesFrame(void); voicesFrame(); }          /* voices layer: the music's level */
+     t19 = *(int *)(((((*(int *)((R14 + 0x0))) & R9) << 2) + 0xC08ACEC));
+     R13 = (t19);
+     if ((t19 != 0)) goto L_C02AA56;
+diff --git a/src/mod_menus.c b/src/mod_menus.c
+index a144622..a142787 100644
+--- a/src/mod_menus.c
++++ b/src/mod_menus.c
+@@ -6,6 +6,8 @@
+    menusTopNode, and the pause window is menusPauseNode. */
+ #include "mod_menus.h"
+ 
++int voicesItem(int selected);                           /* voices layer */
++
+ int menuOpenStep(void);
+ int menuCursor(int, int, int);
+ int menuPutFrame(void);
+@@ -34,9 +36,10 @@ MenuPauseItem menuPause[MENU_PAUSE_MAX] = {
+     { "EXIT",      0x0C09DC68, 0 },
+     { "RETRY",     0x0C09DC70, 0 },
+     { "MENU",      0x0C09DC78, 0 },
++    { "VOICES",    0,          voicesItem },        /* voices layer */
+     { "VIBRATION", 0,          menuItemVibration },
+ };
+-int menuPauseCount = 4;
++int menuPauseCount = 5;
+ 
+ static unsigned int menusTopNode[2 + 2 * (MENU_TOP_MAX + 8)];
+ static MenuLabel menusTopLabels[MENU_TOP_MAX];
+diff --git a/src/mod_voices.c b/src/mod_voices.c
+new file mode 100644
+index 0000000..16c2509
+--- /dev/null
++++ b/src/mod_voices.c
+@@ -0,0 +1,58 @@
++/* voices layer: VOICES in the pause menu, and the music's level.
++
++   VOICES OFF keeps the cabbie's and the customers' voices quiet: Voice_Request drops every channel but 0, the announcer's and the menu's. */
++#include "mod_menus.h"
++#include "mod_voices.h"
++
++int menuChangeValue(int, int, int);
++int putMenuValue(int, int, int, int);
++int volumeToDb(int);                                    /* a level to ADXT_SetOutVol's 0.1 dB (0: off, -999) */
++void ADXT_SetOutVol(void *, int);
++
++#define MUSIC_LEVEL     (*(unsigned char *)0x0C1EE80C)  /* the music's level: the options' setting scaled */
++#define MUSIC_STREAMS   ((void **)0x0C1EE820)           /* adxStartAfs1's stream handles */
++#define MUSIC_STREAM_COUNT 4
++
++int voicesOff;
++float musicUnder;
++
++static MenuLabel voicesValues[2];                       /* OFF, ON: as VIBRATION's, on VOICES' row */
++
++/* As menuItemVibration in the pause window: left and right change it while it is the selected item, then it is drawn. */
++int voicesItem(int selected)
++{
++    int on = !voicesOff, i;
++
++    for (i = 0; i < menuPauseCount - 1 && menuPause[i].item != voicesItem; i++)
++        ;
++    menusLabel(&voicesValues[0], 400.0f, menusPauseLabels[i].y, "OFF");
++    menusLabel(&voicesValues[1], 400.0f, menusPauseLabels[i].y, "ON");
++    if (selected) {
++        if (menuChangeValue(1, (int)&on, 2) == 1)
++            voicesOff = !on;
++        return putMenuValue(0xA044, (int)voicesValues, 2, on);
++    }
++    return putMenuValue(0x2024, (int)voicesValues, 2, on);
++}
++
++/* Every frame: the music eases to musicUnder below the volume chosen in the options. Set every frame while it is under it (a new track
++   resets the level); with musicUnder 0 and the way back done, the game's own is untouched. Muted stays muted. */
++void voicesFrame(void)
++{
++    static float drop;
++    float want = musicUnder > 0.0f ? -musicUnder : 0.0f;
++    int i, v;
++
++    if (drop == 0.0f && want == 0.0f)
++        return;
++    if (want > drop)
++        drop += want - drop > MUSIC_FADE ? MUSIC_FADE : want - drop;
++    else
++        drop -= drop - want > MUSIC_FADE ? MUSIC_FADE : drop - want;
++    v = volumeToDb(MUSIC_LEVEL);
++    if (MUSIC_LEVEL)
++        v = v + (int)drop < -960 ? -960 : v + (int)drop;
++    for (i = 0; i < MUSIC_STREAM_COUNT; i++)
++        if (MUSIC_STREAMS[i])
++            ADXT_SetOutVol(MUSIC_STREAMS[i], v);
++}
+diff --git a/src/mod_voices.h b/src/mod_voices.h
+new file mode 100644
+index 0000000..02f541c
+--- /dev/null
++++ b/src/mod_voices.h
+@@ -0,0 +1,10 @@
++/* voices layer: the cabbies' and customers' voices on or off, and the music's level (mod_voices.c). */
++#ifndef VOICES_H
++#define VOICES_H
++
++extern int voicesOff;                                   /* 1: every voice channel but 0 (the announcer's and the menu's) is quiet */
++extern float musicUnder;                                /* the music this much under the options' volume, in 0.1 dB (0: the options' own) */
++
++#define MUSIC_FADE      2.0f                            /* 0.1 dB a frame, the way to a new level (under a second for 10 dB) */
++
++#endif

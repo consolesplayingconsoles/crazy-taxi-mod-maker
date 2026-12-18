@@ -1,0 +1,36 @@
+diff --git a/src/game_h.c b/src/game_h.c
+--- a/src/game_h.c
++++ b/src/game_h.c
+@@ -13,30 +13,12 @@
+ 
+ void Start_ReverseDriving(void)
+ {
+-    if (*(int *)0x0C1EE210 == 2)
+-        return;
+-    if (*(int *)0x0C2A736C)
+-        return;
+-    HUD_FLAGS |= 0x01000000;
+-    Init_Standard();
+-    Voice_ShutUp(0);
+-    Voice_Request(0x0C130B48, 0, 127, 0);
+-    *(int *)0x0C2A8FB0 = 0;
+-    *(int *)0x0C2A8FBC = *(int *)0x0C1EE244;
++    /* no-wrong-way layer: the warning does not start (its text and its voice) */
+ }
+ 
+ void Start_OverArea(void)
+ {
+-    if (*(int *)0x0C1EE210 == 2)
+-        return;
+-    if (*(int *)0x0C2A736C)
+-        return;
+-    HUD_FLAGS |= 0x04000000;
+-    Init_Standard();
+-    Voice_ShutUp(0);
+-    Voice_Request(0x0C130B48, 0, 127, 0);
+-    *(int *)0x0C2A8FB8 = 0;
+-    *(int *)0x0C2A8FBC = *(int *)0x0C1EE244;
++    /* no-wrong-way layer: the warning does not start (its text and its voice) */
+ }
+ 
+ /* The saved option byte at 0C28A4E9: read again from the save (m set) and written back when that succeeded, then passed to

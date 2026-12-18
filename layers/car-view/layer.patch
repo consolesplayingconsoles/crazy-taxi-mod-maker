@@ -1,0 +1,273 @@
+diff --git a/src/checkpiece_b.c b/src/checkpiece_b.c
+index 0f6363e..80402fc 100644
+--- a/src/checkpiece_b.c
++++ b/src/checkpiece_b.c
+@@ -10,6 +10,7 @@
+ int CheckAreaGrid(int, int);
+ 
+ /* manual: written by hand from the Dreamcast code; tools must not regenerate it */
++extern unsigned char *carView;
+ int PutCourse_CheckPiece(int n, int g, int type, int pt, float d, float sx, float r)
+ {
+     int cg, k;
+@@ -82,7 +83,7 @@ int PutCourse_CheckPiece(int n, int g, int type, int pt, float d, float sx, floa
+     cg = CAR(0x60);
+     if (IN(g, 0x14F, 0x162) || cg == 0x147 || cg == 0x148) {
+         if (cg == 0x147 || cg == 0x148) {                       /* the camera's grid is the tunnel's: which area it is in */
+-            k = CheckAreaGrid(0x0C1790CC + 0x78, AREA);
++            k = CheckAreaGrid((int)carView + 0x78, AREA);                                   /* car-view layer */
+             if (k != -1)
+                 AREA = k;
+             if (AREA == 23 || AREA == 22)
+diff --git a/src/course_b.c b/src/course_b.c
+index f9bad9f..8b0b5b0 100644
+--- a/src/course_b.c
++++ b/src/course_b.c
+@@ -1,3 +1,4 @@
++extern unsigned char *carView;
+ /* PutCourse: the course pieces to draw this frame, written from the shape of the Android port's function and the Dreamcast code
+    (which keeps the window and section searches as functions of their own: getPieceWindow, findSplineSection). */
+ 
+@@ -11,7 +12,7 @@ typedef struct { float radius; NLpoint3 pos; float pad; } CoursePiece;
+ #define COURSE_B        (*(CoursePiece **)0x0C1EE804)
+ #define CAM_POS         ((NLpoint3 *)0x0C179840)
+ #define CAM_SP_NUM      (*(int *)0x0C2A6EC0)
+-#define CAR_GRID        (*(int *)(0x0C1790CC + 0x60))
++#define CAR_GRID        (*(int *)((int)carView + 0x60))                                   /* car-view layer */
+ #define SUBWAY_CAMERA   (*(int *)0x0C2A9D60)
+ #define AREA_LIST       (*(unsigned char **)0x0C2A6EC4)
+ 
+diff --git a/src/gen_ane.c b/src/gen_ane.c
+index 41ba8bc..127329b 100644
+--- a/src/gen_ane.c
++++ b/src/gen_ane.c
+@@ -4,6 +4,7 @@
+ int GetCollision2D(int, float, float);
+ int pedGetSubwayFlag(float f4, float f5);
+ 
++extern unsigned char *carView;
+ int pedGetSubwayFlag(float f4, float f5)
+ {
+     int t1;
+@@ -13,10 +14,10 @@ int pedGetSubwayFlag(float f4, float f5)
+     float u5;
+     int t13;
+ 
+-    t1 = GetCollision2D(0xC179144, 2e+01f, f5);
++    t1 = GetCollision2D((int)carView + 0x78, 2e+01f, f5);                                   /* car-view layer */
+     t16 = 0;
+     if ((*(int *)((t1 + 0x1C))) != -1) {
+-        u3 = *(float *)0xC179148;
++        u3 = *(float *)((int)carView + 0x7C);                                   /* car-view layer */
+         u4 = *(float *)((t1 + 0x4));
+         u5 = 8e+01f;
+         if (!(_builtin_fabsf((u4 - u3)) > u5)) {
+diff --git a/src/gen_aps.c b/src/gen_aps.c
+index 0c9e6cf..a0c2495 100644
+--- a/src/gen_aps.c
++++ b/src/gen_aps.c
+@@ -28,6 +28,7 @@ struct oC_float { char p[0xC]; float v; };
+ struct oF4_short { char p[0xF4]; short v; };
+ 
+ 
++extern unsigned char *carView;
+ int pedUpdate(int a4, int a5, int a6, int a7, float f4, float f5)
+ {
+     float t8;
+@@ -66,7 +67,7 @@ int pedUpdate(int a4, int a5, int a6, int a7, float f4, float f5)
+     F4 = f4;
+     F5 = f5;
+     L_C04FA82:;
+-    R13 = (0xC1790CC);
++    R13 = ((int)carView);                                   /* car-view layer */
+     R14 = (R4);
+     if ((((((struct o50_int *)(R4))->v)) != 2)) goto L_C04FAD0;
+     goto L_C04FA9C;
+diff --git a/src/gen_atz.c b/src/gen_atz.c
+index 5d1b85c..db9c1c8 100644
+--- a/src/gen_atz.c
++++ b/src/gen_atz.c
+@@ -79,6 +79,7 @@ struct o8_int { char p[0x8]; int v; };
+ 
+ 
+ 
++extern unsigned char *carView;
+ int psgFrameState4(int a4)
+ {
+     int stk[36];
+@@ -412,7 +413,7 @@ int psgFrameState4(int a4)
+                     *(float *)(((int)stk + 76)) = 0.0f;
+                     nlUnitVector((((int)stk + 12) + 0x3C));
+                     *(unsigned int *)((a4 + 0x10)) = (nlArcTan2((*(float *)(((int)stk + 72))), (*(float *)(((int)stk + 80)))));
+-                    nlPushMatrix(0xC179180);
++                    nlPushMatrix((int)carView + 0xB4);                                   /* car-view layer */
+                     if ((((((struct o0_int *)0xC1EE20C)->v)) == 2) && (t678 = (((struct o8_int *)0xC1EE20C)->v), t678 == 14)) {
+                         if (((*(signed char *)((a4 + 0x14B))) & 4) == 0) {
+                             *(unsigned int *)((a4 + 0x10)) = ((*(int *)((a4 + 0x10))) + 0x8000);
+@@ -452,7 +453,7 @@ int psgFrameState4(int a4)
+                     (((struct o78_uint *)(a4))->v) = 0x0;
+                     (((struct o7C_uint *)(a4))->v) = 0x0;
+                     (((struct o80_uint *)(a4))->v) = 0x0;
+-                    nlPushMatrix(0xC179180);
++                    nlPushMatrix((int)carView + 0xB4);                                   /* car-view layer */
+                     if ((((((struct o0_int *)0xC1EE20C)->v)) == 2) && (t743 = (((struct o8_int *)0xC1EE20C)->v), t743 == 14)) {
+                         t744 = *(signed char *)((a4 + 0x154));
+                         nlTranslateV(((signed char)(((t744 << 1) + t744) << 2) + 0xC13F3BC));
+diff --git a/src/gen_dn.c b/src/gen_dn.c
+index abb3d46..1bc1818 100644
+--- a/src/gen_dn.c
++++ b/src/gen_dn.c
+@@ -32,6 +32,7 @@ struct o60_short { char p[0x60]; short v; };
+ struct oF4_short { char p[0xF4]; short v; };
+ 
+ 
++extern unsigned char *carView;
+ int pedDodgeCheck(int a4, int a5, int a6, float f4, float f5)
+ {
+     float u7;
+@@ -75,7 +76,7 @@ int pedDodgeCheck(int a4, int a5, int a6, float f4, float f5)
+     F4 = f4;
+     F5 = f5;
+     L_C04FC5A:;
+-    R13 = (0xC1790CC);
++    R13 = ((int)carView);                                   /* car-view layer */
+     R14 = (R4);
+     F14 = (F5);
+     F15 = (F4);
+diff --git a/src/gen_ha.c b/src/gen_ha.c
+index d29e244..d1670c7 100644
+--- a/src/gen_ha.c
++++ b/src/gen_ha.c
+@@ -11,6 +11,7 @@ int pedSpawn(int, int, float);
+ int pedUpdate(int, int, float);
+ int crowdTask(int a4, int a5, float f4);
+ 
++extern unsigned char *carView;
+ int crowdTask(int a4, int a5, float f4)
+ {
+     float t16;
+@@ -49,7 +50,7 @@ int crowdTask(int a4, int a5, float f4)
+     R5 = a5;
+     F4 = f4;
+     L_C04F68A:;
+-    R1004 = 0xC1790CC;
++    R1004 = (int)carView;                                   /* car-view layer */
+     R10 = (0x0);
+     R12 = (0x64);
+     R13 = (0x0);
+diff --git a/src/gen_hv.c b/src/gen_hv.c
+index 856430c..07146f7 100644
+--- a/src/gen_hv.c
++++ b/src/gen_hv.c
+@@ -8,6 +8,7 @@ int nlRotateAY(int);
+ int nlTranslateV(int);
+ int psgSeatMatrix(int a4);
+ 
++extern unsigned char *carView;
+ int psgSeatMatrix(int a4)
+ {
+     int t2;
+@@ -18,7 +19,7 @@ int psgSeatMatrix(int a4)
+     int t4;
+     int stk[9];
+ 
+-    nlMultiMatrix(0xC179180);
++    nlMultiMatrix((int)carView + 0xB4);                                   /* car-view layer */
+     t2 = *(int *)0xC179488;
+     if ((((*(int *)0xC1EE20C) == 2) && (t3 = *(int *)0xC1EE214, t3 == 11)) || (t4 = *(int *)0xC1EE214, t4 == 14)) {
+         if ((*(int *)0xC1EE214) == 11) {
+diff --git a/src/gen_ji.c b/src/gen_ji.c
+index 903b6ce..575f00e 100644
+--- a/src/gen_ji.c
++++ b/src/gen_ji.c
+@@ -20,6 +20,7 @@ struct o4_int { char p[0x4]; int v; };
+ struct o8_int { char p[0x8]; int v; };
+ 
+ 
++extern unsigned char *carView;
+ int crowdSpawn(int a4, int a5, int a6, int a7, float f4, float f5)
+ {
+     int t11;
+@@ -72,8 +73,8 @@ int crowdSpawn(int a4, int a5, int a6, int a7, float f4, float f5)
+     R0 = (0x64);
+     R11 = (0x0);
+     R12 = (0x0);
+-    R14 = (0xC1790CC);
+-    if (((int)(*(int *)0xC179130) >= 0)) goto L_C04F224;
++    R14 = ((int)carView);                                   /* car-view layer */
++    if (((int)(*(int *)(R14 + 0x64)) >= 0)) goto L_C04F224;
+     goto L_C04F220;
+     L_C04F220:;
+     goto L_C04F584;
+diff --git a/src/gen_uf.c b/src/gen_uf.c
+index e87a231..1a2bb59 100644
+--- a/src/gen_uf.c
++++ b/src/gen_uf.c
+@@ -17,6 +17,7 @@ struct o4_int { char p[0x4]; int v; };
+ 
+ 
+ 
++extern unsigned char *carView;
+ int psgPickExitSide(int a4)
+ {
+     int t4;
+@@ -28,7 +29,7 @@ int psgPickExitSide(int a4)
+     *(unsigned int *)(((int)stk + 4)) = a4;
+     { struct mv3 { int w[3]; }; *(struct mv3 *)((((int)stk + 4) + 0x20)) = *(struct mv3 *)(0xC0D6064); }
+     { struct mv3 { int w[3]; }; *(struct mv3 *)((((int)stk + 4) + 0x14)) = *(struct mv3 *)(0xC0D6070); }
+-    nlPushMatrix(0xC179180);
++    nlPushMatrix((int)carView + 0xB4);                                   /* car-view layer */
+     nlCalcPoint((((int)stk + 4) + 0x20), (((int)stk + 4) + 0x20));
+     nlCalcPoint((((int)stk + 4) + 0x14), (((int)stk + 4) + 0x14));
+     *(unsigned int *)(((int)stk + 8)) = 0xC2AD204;
+diff --git a/src/gen_vu.c b/src/gen_vu.c
+index aab58fb..5df9ba3 100644
+--- a/src/gen_vu.c
++++ b/src/gen_vu.c
+@@ -9,6 +9,7 @@ int nlSubVector3op(int, int, int);
+ int nlUnitVector(int);
+ int psgFaceTaxi(int a4);
+ 
++extern unsigned char *carView;
+ int psgFaceTaxi(int a4)
+ {
+     float t2;
+@@ -18,7 +19,7 @@ int psgFaceTaxi(int a4)
+     int t9;
+     int stk[8];
+ 
+-    nlSubVector3op(((int)stk + 4), 0xC179144, (a4 + 0x4));
++    nlSubVector3op(((int)stk + 4), (int)carView + 0x78, (a4 + 0x4));                                   /* car-view layer */
+     *(float *)(((int)stk + 8)) = 0.0f;
+     nlUnitVector(((int)stk + 4));
+     t2 = nlInnerProduct(((int)stk + 4), 0xC0D5554);
+diff --git a/src/mod_carview.c b/src/mod_carview.c
+new file mode 100644
+index 0000000..592a130
+--- /dev/null
++++ b/src/mod_carview.c
+@@ -0,0 +1,6 @@
++/* car-view layer: the block the game reads as "the car". The places of the game that read the taxi's block (Car_Data, 0C1790CC) by
++   its fixed address read it through carView, so a mod can point it elsewhere: at a stand-in that holds the player's place when the
++   player is not the car. It starts as the taxi: the game plays unchanged. The initialiser is the build's own name for the address
++   (a number there would be an integer cast, which a static initialiser does not take). */
++extern char A_0C1790CC[];
++unsigned char *carView = (unsigned char *)A_0C1790CC;
+diff --git a/src/small_b.c b/src/small_b.c
+index 94cd972..5f9a589 100644
+--- a/src/small_b.c
++++ b/src/small_b.c
+@@ -35,11 +35,12 @@ void exec_GameSystem(void)
+ }
+ 
+ 
++extern unsigned char *carView;
+ int pedCarNotInSubway(void)
+ {
+     int *hit;
+ 
+-    hit = (int *)GetCollision2D(0xC1790CC + 120, 20.0f);
++    hit = (int *)GetCollision2D((int)carView + 120, 20.0f);                                   /* car-view layer */
+     return hit[7] != 21;
+ }
+ 

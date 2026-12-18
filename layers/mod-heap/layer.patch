@@ -1,0 +1,148 @@
+diff --git a/src/mod_heap.c b/src/mod_heap.c
+new file mode 100644
+index 0000000..bcd26f3
+--- /dev/null
++++ b/src/mod_heap.c
+@@ -0,0 +1,124 @@
++/* mod-heap layer: a heap of the mod's own. The allocator is the game's (the NAOMI library's nlInitHeapMemory, nlMalloc and nlFree: the decomp's
++   src/heap.c) with the heap passed in, so the game's own (gHeap) is never touched. Same format: a size word, the payload and a footer word
++   (size + 4), both negative while in use; free blocks keep their list links in the payload. */
++#include "mod_heap.h"
++
++typedef struct HeapBlock {
++    int size;                   /* payload bytes; negative while in use */
++    struct HeapBlock *prev;     /* free list (in use: 0, the payload starts here) */
++    struct HeapBlock *next;
++} HeapBlock;
++
++typedef struct {
++    HeapBlock *start;
++    char *end;                  /* the last block's footer */
++    HeapBlock *free;
++} Heap;
++
++#define FOOTER(b)       (*(int *)((char *)(b) + 4 + (b)->size))
++
++static Heap modHeap;
++
++static void heapInit(Heap *h, void *base, unsigned int size)
++{
++    HeapBlock *b = (HeapBlock *)base;
++
++    size &= ~3;
++    h->free = b;
++    h->start = b;
++    h->end = (char *)b + size - 4;
++    b->size = size - 8;
++    b->next = 0;
++    b->prev = 0;
++    *(int *)((char *)b + size - 4) = size - 4;
++}
++
++static void heapUnlink(Heap *h, HeapBlock *b)
++{
++    if (b->prev == 0)
++        h->free = b->next;
++    else
++        b->prev->next = b->next;
++    if (b->next)
++        b->next->prev = b->prev;
++}
++
++static void *heapAlloc(Heap *h, unsigned int n)
++{
++    HeapBlock *p, *q;
++
++    if (n < 8)
++        n = 8;
++    n = (n + 3) & ~3;
++    for (p = h->free; p; p = p->next) {
++        if ((unsigned int)p->size < n)
++            continue;
++        if ((unsigned int)p->size >= n + 16) {      /* split: the new block is the tail */
++            p->size -= n + 8;
++            FOOTER(p) = p->size + 4;
++            q = (HeapBlock *)((char *)p + p->size + 8);
++        } else {                                    /* the whole block */
++            heapUnlink(h, p);
++            n = p->size;
++            q = p;
++        }
++        q->size = -(int)n;
++        *(int *)((char *)q + 4 + n) = -4 - (int)n;
++        q->prev = 0;
++        return &q->prev;
++    }
++    return 0;
++}
++
++static void heapFree(Heap *h, void *ptr)
++{
++    HeapBlock *b, *n;
++    int size, prev;
++
++    if (!ptr)
++        return;
++    b = (HeapBlock *)((char *)ptr - 4);
++    size = b->size;
++    if (size < 0) {
++        size = -size;
++        if (b != h->start) {
++            prev = *(int *)((char *)b - 4);         /* the previous block's footer */
++            if (prev >= 0) {
++                b = (HeapBlock *)((char *)b - prev - 4);
++                heapUnlink(h, b);
++                size += prev + 4;
++            }
++        }
++        if ((char *)b + 4 + size != h->end) {
++            n = (HeapBlock *)((char *)b + 8 + size);
++            if (n->size >= 0) {
++                heapUnlink(h, n);
++                size += n->size + 8;
++            }
++        }
++    }
++    b->size = size;
++    *(int *)((char *)b + 4 + size) = size + 4;
++    b->prev = 0;
++    b->next = h->free;
++    if (h->free)
++        h->free->prev = b;
++    h->free = b;
++}
++
++void modHeapReset(void)
++{
++    heapInit(&modHeap, MOD_HEAP, MOD_HEAP_SIZE);
++}
++
++void *modAlloc(unsigned int bytes)
++{
++    if (!modHeap.start)
++        modHeapReset();
++    return heapAlloc(&modHeap, bytes);
++}
++
++void modFree(void *block)
++{
++    heapFree(&modHeap, block);
++}
+diff --git a/src/mod_heap.h b/src/mod_heap.h
+new file mode 100644
+index 0000000..c4ce00f
+--- /dev/null
++++ b/src/mod_heap.h
+@@ -0,0 +1,12 @@
++/* mod-heap layer: memory for the mod, on RAM the game leaves free (mod_heap.c). */
++#ifndef MOD_HEAP_H
++#define MOD_HEAP_H
++
++#define MOD_HEAP        ((void *)0x0CE5F000)            /* past Original's collision data, up to OBJDCn.BIN at 0CE90000 */
++#define MOD_HEAP_SIZE   0x31000
++
++void *modAlloc(unsigned int bytes);                     /* 4-byte aligned, as it was left (not zeroed); 0: no block that big */
++void modFree(void *block);
++void modHeapReset(void);                                /* empty again: every block is gone at once */
++
++#endif

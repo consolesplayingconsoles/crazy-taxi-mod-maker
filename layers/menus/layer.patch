@@ -1,0 +1,319 @@
+diff --git a/src/game_p.c b/src/game_p.c
+index 9777577..47d4c1d 100644
+--- a/src/game_p.c
++++ b/src/game_p.c
+@@ -1850,15 +1850,10 @@ void Put_TotalDrum_Meter(void)
+ 
+ /* The top menu: open step, cursor over 7 items, frame, title sprite, help bar, the level font hint,
+    enter step. */
++void menusTop(void);                                /* menus layer */
+ void menuTopHandler(void)
+ {
+-    menuOpenStep();
+-    menuCursor(0, 7, 0);
+-    menuPutFrame();
+-    menuPutSprites(0x0C0A0720, (void *)0x0C2A1A84, *(int *)0x0C2A1AD8 + 8, 24);
+-    menuPutHelpBar(0, (float)(-*(int *)0x0C2A1AD8), 416.0f);
+-    putLevelCTFontAssist(279, (void *)0x0C09F8BC, 7, ((int *)0x0C2A11DC)[*(int *)0x0C2A11D8], 0);
+-    menuEnterStep();
++    menusTop();                                     /* menus layer: the same steps over menuTop (mod_menus.c) */
+ }
+ 
+ extern void CarSel_ChangeCar(void);
+@@ -2750,6 +2745,7 @@ void courseStatusInit(int again)
+         }
+     }
+ }
++extern unsigned int menusPauseNode[];               /* menus layer */
+ 
+ extern void menuReadPad(int n);
+ extern void callPause(void);
+@@ -2781,7 +2777,7 @@ int Pause_ExecRenderTexture1st(void)
+         }
+         return 0;
+     }
+-    if (*(int *)0x0C2A1210 == 0x0C09DDE0 && f) {
++    if (*(int *)0x0C2A1210 == (int)menusPauseNode && f) {      /* menus layer */
+         *(int *)0x0C2A11B0 = 0;
+     }
+     if (*(int *)0x0C2A11B0 == 0) {
+diff --git a/src/gen_py.c b/src/gen_py.c
+index 41ac173..2fd8345 100644
+--- a/src/gen_py.c
++++ b/src/gen_py.c
+@@ -3,6 +3,7 @@
+ 
+ int menuDrawTree(void);
+ 
++unsigned int menusTopBuild(void);                  /* menus layer */
+ int menuDrawTree(void)
+ {
+     int t1;
+@@ -23,8 +24,8 @@ int menuDrawTree(void)
+     float u36;
+ 
+     *(float *)0xC2A1AD4 = 1.0f;
+-    *(unsigned int *)0xC2A11F0 = 0xC09DFE8;
+-    t1 = 0xC09DFE8;
++    *(unsigned int *)0xC2A11F0 = menusTopBuild();      /* menus layer: the top menu from menuTop (mod_menus.c) */
++    t1 = *(int *)0xC2A11F0;
+     t2 = 0x0;
+     for (;;) {
+         if ((int)t2 >= (int)(*(int *)0xC2A11D8)) {
+diff --git a/src/gen_ux.c b/src/gen_ux.c
+index 96afbeb..b5e0c05 100644
+--- a/src/gen_ux.c
++++ b/src/gen_ux.c
+@@ -9,6 +9,9 @@ int windowEnterStep(int);
+ int windowOpenStep(int);
+ int windowPause(void);
+ 
++int menusPauseVibrationBit(void);                   /* menus layer */
++extern int menuPauseCount;
++extern char menusPauseLabels[];
+ int windowPause(void)
+ {
+     int t2;
+@@ -16,12 +19,12 @@ int windowPause(void)
+     windowOpenStep(0x1);
+     t2 = 0x0;
+     if ((vibIsReady()) == 0) {
+-        t2 = 0x8;
++        t2 = menusPauseVibrationBit();                  /* menus layer: VIBRATION's row */
+     }
+     if (((*(int *)0xC2A11CC) & 4) == 0) {
+-        menuCursor(0x1, 0x4, t2);
++        menuCursor(0x1, menuPauseCount, t2);            /* menus layer */
+     }
+-    putLevelCTFontAssist(0x2020, 0xC09E0AC, 0x4, (*(int *)(((((*(int *)0xC2A11F4) << 2) + 0xC2A11F8) + 0x0))), (t2));
++    putLevelCTFontAssist(0x2020, (int)menusPauseLabels, menuPauseCount, (*(int *)(((((*(int *)0xC2A11F4) << 2) + 0xC2A11F8) + 0x0))), (t2));
+     putString(0x24, 0xC0A2088, 3.1e+02f, 62.0f, 1.1999999f);
+     return windowEnterStep(0x14);
+ }
+diff --git a/src/gen_vm.c b/src/gen_vm.c
+index e1a238a..23d41cd 100644
+--- a/src/gen_vm.c
++++ b/src/gen_vm.c
+@@ -1,3 +1,4 @@
++unsigned int menusPauseBuild(void);                 /* menus layer */
+ /* Straight-line functions with calls and guards (batch gen_vm): generated from the code and checked by tests. Calls are
+    to the game or library function at the address, with the arguments in r4-r7 and fr4-fr11 as set. */
+ 
+@@ -19,7 +20,7 @@ int SetWindow(int a4)
+                 break;
+             case 2:
+             {
+-                *(unsigned int *)0xC2A1210 = 0xC09DDE0;
++                *(unsigned int *)0xC2A1210 = menusPauseBuild();     /* menus layer: the pause menu from menuPause */
+                 *(unsigned int *)0xC2A11B0 = 0x1;
+             }
+                 break;
+diff --git a/src/gen_wa.c b/src/gen_wa.c
+index ed787df..08d8996 100644
+--- a/src/gen_wa.c
++++ b/src/gen_wa.c
+@@ -1,3 +1,4 @@
++extern unsigned int menusPauseNode[];               /* menus layer */
+ /* Straight-line functions with calls and guards (batch gen_wa): generated from the code and checked by tests. Calls are
+    to the game or library function at the address, with the arguments in r4-r7 and fr4-fr11 as set. */
+ 
+@@ -54,7 +55,7 @@ int menuModeInit(void)
+     (((struct o0_uint *)0xC2A1AD8)->v) = 0x280;
+     (((struct o0_uint *)0xC0EF548)->v) = 0x0;
+     (((struct o4_uint *)0xC0EF548)->v) = 0x0;
+-    if (((((struct o0_int *)0xC2A1210)->v)) == 0xC09DDE0) {
++    if (((((struct o0_int *)0xC2A1210)->v)) == (int)menusPauseNode) {     /* menus layer */
+         SetWindow(0x0);
+     }
+     menuReadPad(0x0);
+diff --git a/src/mod_menus.c b/src/mod_menus.c
+new file mode 100644
+index 0000000..a144622
+--- /dev/null
++++ b/src/mod_menus.c
+@@ -0,0 +1,145 @@
++/* menus layer: the top menu and the pause menu as tables a mod edits, and a list submenu helper.
++
++   The game's menus are nodes (handler, item count, then (child, item function) per item) and label tables (MenuLabel records).
++   Its own have no room for more items, so the top and pause menus here are built from the tables below: a mod adds, removes,
++   renames or reorders items by editing a table. The game's menuTopHandler draws menuTop (menusTop), menuDrawTree starts from
++   menusTopNode, and the pause window is menusPauseNode. */
++#include "mod_menus.h"
++
++int menuOpenStep(void);
++int menuCursor(int, int, int);
++int menuPutFrame(void);
++int menuPutSprites(int, int, int, int);
++int menuPutHelpBar(int, float, float);
++void putLevelCTFontAssist(int id, void *tbl, int n, int v, int e);
++int menuEnterStep();                                    /* no argument from the top menu, 4 from a list (the rules') */
++void menuTopHandler(void);
++int menuItemVibration(int);
++int windowPause(void);
++
++/* The top menu: the game's items, labels and children (0C09F8BC, 0C09DFE8) on its staircase. */
++MenuTopItem menuTop[MENU_TOP_MAX] = {
++    { { 176.0f, 144.0f, 1.0f, "ARCADE" },      0, 0x0C09DE18 },
++    { { 224.0f, 180.0f, 1.0f, "ORIGINAL" },    1, 0x0C09DE18 },
++    { { 272.0f, 216.0f, 1.0f, "CRAZY BOX" },   2, 0x0C09DE48 },
++    { { 320.0f, 252.0f, 1.0f, "OPTIONS" },     3, 0x0C09DF00 },
++    { { 368.0f, 288.0f, 1.0f, "RECORDS" },     4, 0x0C09DF78 },
++    { { 416.0f, 324.0f, 1.0f, "SAVE & LOAD" }, 5, 0x0C09DFB0 },
++    { { 528.0f, 360.0f, 1.0f, "EXIT" },        6, 0x0C09DE10 },
++};
++int menuTopCount = 7;
++
++/* The pause menu: the game's items (0C09DDE0, labels 0C09E0AC), one row 20 below the last from y 92. */
++MenuPauseItem menuPause[MENU_PAUSE_MAX] = {
++    { "EXIT",      0x0C09DC68, 0 },
++    { "RETRY",     0x0C09DC70, 0 },
++    { "MENU",      0x0C09DC78, 0 },
++    { "VIBRATION", 0,          menuItemVibration },
++};
++int menuPauseCount = 4;
++
++static unsigned int menusTopNode[2 + 2 * (MENU_TOP_MAX + 8)];
++static MenuLabel menusTopLabels[MENU_TOP_MAX];
++unsigned int menusPauseNode[2 + 2 * MENU_PAUSE_MAX];
++MenuLabel menusPauseLabels[MENU_PAUSE_MAX];
++
++/* The top node from menuTop: children by the item's number (the cursor holds the number, as the game's does). */
++unsigned int menusTopBuild(void)
++{
++    int i, n = 0;
++
++    for (i = 0; i < menuTopCount; i++)
++        if (menuTop[i].number + 1 > n)
++            n = menuTop[i].number + 1;
++    menusTopNode[0] = (unsigned int)menuTopHandler;
++    menusTopNode[1] = n;
++    for (i = 0; i < n; i++) {
++        menusTopNode[2 + 2 * i] = 0x0C09DE10;              /* a number no item has: go back */
++        menusTopNode[3 + 2 * i] = 0;
++    }
++    for (i = 0; i < menuTopCount; i++)
++        menusTopNode[2 + 2 * menuTop[i].number] = menuTop[i].child;
++    return (unsigned int)menusTopNode;
++}
++
++/* menuTopHandler's steps over menuTop. While the top menu is the one in front, its cursor is turned from the item's number to its
++   place on screen for the cursor and the labels, and back for the game. */
++void menusTop(void)
++{
++    int top = *(int *)0x0C2A11D8 == 0;
++    int *item = &MENU_CURSOR(*(int *)0x0C2A11D8);
++    int i;
++
++    for (i = 0; i < menuTopCount; i++)
++        menusTopLabels[i] = menuTop[i].label;
++    if (top) {
++        for (i = 0; i < menuTopCount && menuTop[i].number != *item; i++)
++            ;
++        *item = i < menuTopCount ? i : 0;
++    }
++    menuOpenStep();
++    menuCursor(0, menuTopCount, 0);
++    menuPutFrame();
++    menuPutSprites(0x0C0A0720, 0x0C2A1A84, *(int *)0x0C2A1AD8 + 8, 24);
++    menuPutHelpBar(0, (float)(-*(int *)0x0C2A1AD8), 416.0f);
++    putLevelCTFontAssist(279, (void *)menusTopLabels, menuTopCount, *item, 0);
++    if (top)
++        *item = menuTop[*item].number;
++    menuEnterStep();
++}
++
++/* The pause node and labels from menuPause; VIBRATION's OFF and ON (0C09E15C, 0C09E188: x, y, scale, text) follow its row. */
++unsigned int menusPauseBuild(void)
++{
++    int i;
++
++    menusPauseNode[0] = (unsigned int)windowPause;
++    menusPauseNode[1] = menuPauseCount;
++    for (i = 0; i < menuPauseCount; i++) {
++        menusPauseNode[2 + 2 * i] = menuPause[i].child;
++        menusPauseNode[3 + 2 * i] = (unsigned int)menuPause[i].item;
++        menusLabel(&menusPauseLabels[i], 290.0f, 92.0f + 20.0f * i, menuPause[i].text);
++        if (menuPause[i].item == menuItemVibration) {
++            *(float *)0x0C09E160 = menusPauseLabels[i].y;
++            *(float *)0x0C09E18C = menusPauseLabels[i].y;
++        }
++    }
++    return (unsigned int)menusPauseNode;
++}
++
++/* windowPause's skip mask for VIBRATION without a vibration pack: its row's bit. */
++int menusPauseVibrationBit(void)
++{
++    int i;
++
++    for (i = 0; i < menuPauseCount; i++)
++        if (menuPause[i].item == menuItemVibration)
++            return 1 << i;
++    return 0;
++}
++
++/* A label record: the text in capitals (the menu font has no others). */
++void menusLabel(MenuLabel *l, float x, float y, const char *text)
++{
++    int n;
++
++    l->x = x;
++    l->y = y;
++    l->scale = 1.0f;
++    for (n = 0; n < 31 && text[n]; n++)
++        l->text[n] = text[n] >= 'a' && text[n] <= 'z' ? text[n] - 32 : text[n];
++    l->text[n] = 0;
++}
++
++/* A list submenu's steps, as the rules screen's: a mod's handler builds its labels (menusLabel) and returns this. title: the
++   sprite set at the top (0C0A0740 Arcade's rules, 0C0A0758 Original's). The chosen item is MENU_CURSOR(its depth). */
++int menusList(MenuLabel *labels, int n, int title)
++{
++    menuOpenStep();
++    menuCursor(0, n, 0);
++    menuPutFrame();
++    menuPutSprites(title, 0x0C2A1A84, *(int *)0x0C2A1AD8 + 8, 24);
++    menuPutHelpBar(0, (float)(-*(int *)0x0C2A1AD8), 416.0f);
++    putLevelCTFontAssist(0x817, (void *)labels, n, MENU_CURSOR(*(int *)0x0C2A11D8), 0);
++    return menuEnterStep(4);
++}
+diff --git a/src/mod_menus.h b/src/mod_menus.h
+new file mode 100644
+index 0000000..1f9cb81
+--- /dev/null
++++ b/src/mod_menus.h
+@@ -0,0 +1,34 @@
++/* menus layer: the top menu and the pause menu as tables a mod edits (mod_menus.c), and a list submenu helper. */
++#ifndef MENUS_H
++#define MENUS_H
++
++typedef struct { float x, y, scale; char text[32]; } MenuLabel;    /* the game's 44-byte label record */
++
++/* A top menu item, in screen order. number: the item's number, the cursor value the game reads (menuSetMode): the
++   game's are 0 ARCADE, 1 ORIGINAL, 2 CRAZY BOX, 3 OPTIONS, 4 RECORDS, 5 SAVE & LOAD, 6 EXIT; a mod's own take 7 and up. child: the
++   node the item opens. */
++typedef struct { MenuLabel label; int number; unsigned int child; } MenuTopItem;
++
++/* A pause menu item, in screen order: child, the node it opens (0 for a value item), item, its value function (0 for none), as
++   the game's pause node has them. */
++typedef struct { char text[32]; unsigned int child; int (*item)(int selected); } MenuPauseItem;
++
++#define MENU_TOP_MAX    12
++#define MENU_PAUSE_MAX  8
++#define MENU_CURSOR(depth)  (((int *)0x0C2A11DC)[depth])           /* the item chosen at each depth of the menu tree */
++
++extern MenuTopItem menuTop[MENU_TOP_MAX];
++extern int menuTopCount;
++extern MenuPauseItem menuPause[MENU_PAUSE_MAX];
++extern int menuPauseCount;
++
++unsigned int menusTopBuild(void);
++void menusTop(void);
++unsigned int menusPauseBuild(void);
++extern MenuLabel menusPauseLabels[MENU_PAUSE_MAX];
++extern unsigned int menusPauseNode[];
++int menusPauseVibrationBit(void);
++void menusLabel(MenuLabel *l, float x, float y, const char *text);
++int menusList(MenuLabel *labels, int n, int title);
++
++#endif

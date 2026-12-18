@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The quick checks on what is staged (scripts/check.py). Turn it on once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+HERE="$PWD"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+# The staged files as they will be committed, not as they are in the folder.
+git ls-files -z | git checkout-index -z --stdin --prefix="$TMP/"
+TREE="$TMP/$(git rev-parse --show-prefix)"
+
+# The decomp: the copy has no .env and nothing beside it.
+if [ -z "${CT_DECOMP:-}" ] && [ -f hello-world/.env ]; then
+  CT_DECOMP="$(sed -n 's/^CT_DECOMP=//p' hello-world/.env | tr -d "\"'")"
+  CT_DECOMP="${CT_DECOMP/#\~/$HOME}"
+fi
+export CT_DECOMP="${CT_DECOMP:-$HERE/../crazy-taxi-decomp}"
+
+CHANGED=()
+while IFS= read -r -d '' f; do CHANGED+=("$f"); done < <(git diff --cached --name-only --relative -z)
+[ ${#CHANGED[@]} -gt 0 ] || exit 0
+python3 -B "$TREE/scripts/check.py" "${CHANGED[@]}"

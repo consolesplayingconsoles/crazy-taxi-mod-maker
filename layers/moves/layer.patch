@@ -1,0 +1,1911 @@
+diff --git a/src/gen_ahf.c b/src/gen_ahf.c
+index 322cd07..cc6d083 100644
+--- a/src/gen_ahf.c
++++ b/src/gen_ahf.c
+@@ -15,7 +15,9 @@ int gdc_FileLoad(int a4, int a5, int a6)
+     int t2;
+     int t6;
+     int t10;
++    void movesLoadWait(void);                           /* moves layer */
+ 
++    movesLoadWait();                                    /* moves layer: its read under way ends first */
+     t0 = 0x0;
+     t1 = 0x0;
+     for (;;) {
+diff --git a/src/mod_foot.c b/src/mod_foot.c
+index 759f688..0da9519 100644
+--- a/src/mod_foot.c
++++ b/src/mod_foot.c
+@@ -3,12 +3,13 @@
+    Y: your driver steps out beside the cab door: the cab driver is hidden, the taxi stays put and
+    the camera follows the one outside. The stick points where they go on screen (B: run, A: jump, L: look around).
+    Y again, standing at the driver's door (the cab's left side): back in. Y beside a traffic car:
+-   take it over (mod_foot_take.c); X: hail a taxi (mod_foot_hail.c).
++   take it over (mod_foot_take.c); the d-pad's up: hail a taxi (mod_foot_hail.c); X: the ways of going (mod_moves.c).
+ 
+    In the driving frame (gameStateDrive): modCamera instead of camUpdate (early, after the pad is read and before the taxi moves),
+    modCarsPut and modTraffic instead of entryCarPut and trafficControl, footBeforeHud after the course is drawn, footFrame at the end.
+    What the files share is in mod_foot.h, their settings in mod_foot_config.h. */
+ #include "mod_foot.h"
++#include "mod_moves.h"                                  /* moves layer */
+ 
+ void End_OverArea(void);
+ void End_ReverseDriving(void);
+@@ -74,6 +75,7 @@ void footFrame(void)
+         followCam();
+     } else if (out) {
+         carLeftBehind();
++        movesKeepIn();                                  /* moves layer: back from where there is no ground */
+         if ((PAD_PRESSED & BTN_JUMP) && jumpY == 0.0f) {
+             jumpV = JUMP_SPEED;                         /* no jump motion in the game: a run carries on */
+             airFrame = WALK_FIRST;                      /* in the air; from standing he runs there */
+@@ -82,8 +84,8 @@ void footFrame(void)
+             lookYaw = yaw;
+             lookPitch = 0;
+         }
+-        looking = LOOKING;
+-        if (hail || ((PAD_PRESSED & BTN_HAIL) && jumpY == 0.0f)) {
++        looking = LOOKING && !movesGear();              /* moves layer: not while he rides */
++        if (hail || (movesHail() && jumpY == 0.0f)) {
+             gait = 0;                                   /* standing still to hail: one press, the taxi */
+             if (hail++ == 0)                            /* comes at once and the hand stays up a while */
+                 carHail();
+@@ -96,7 +98,8 @@ void footFrame(void)
+             standPush();                                /* standing, walls, cars and people still push him */
+         } else {
+             hail = 0;
+-            walk();
++            if (!movesRide())                           /* moves layer: riding, the ride moves him */
++                walk();
+         }
+         jumpY += jumpV;
+         jumpV -= GRAVITY;
+@@ -128,4 +131,5 @@ void modRunStart(void)
+     carsReset();
+     touchBefore();                                      /* the crowd's stand-in car is the car from the start */
+     flyersReset();
++    movesRunStart();                                    /* moves layer */
+ }
+diff --git a/src/mod_foot_cars.c b/src/mod_foot_cars.c
+index 3925d1d..7501756 100644
+--- a/src/mod_foot_cars.c
++++ b/src/mod_foot_cars.c
+@@ -6,6 +6,8 @@ int look = -1;                                          /* the player car's look
+ void **ownModels = 0;
+ float *ownWheels = 0;                                   /* the cab's wheel positions (init_CarMain's table) */
+ float *seat = 0, seatZ;                                 /* the entry a taken car moved, and its own z */
++int carsByGame = 0;                                     /* moves layer: 1 while the game's own collision pass keeps him out of the
++                                                           cars, so carsPush leaves those to it */
+ float restH = REST_HEIGHT;                       /* the player car's height above the ground at rest (carRestSample) */
+ unsigned char *hailed = 0;                             /* the cab carHail parked, kept until taken */
+ int propNext = 0;                                       /* the slot the next one takes: the oldest */
+@@ -151,6 +153,9 @@ void modCarsPut(int mode)
+    left at the car left behind, it would remove every car that has just come around you. */
+ void modTraffic(int mode)
+ {
++    void movesCars(void);
++
++    movesCars();                                        /* moves layer: he is in the game's collision pass or not */
+     touchBefore();
+     trafficControl(mode);
+     if (out)
+@@ -246,6 +251,8 @@ void carsPush(float *p)
+         t = CAR_TYPE(c);
+         if (t < 0 || t > 19 || vecDistance(p, CAR_POS(c)) > NEAR * 2.0f)
+             continue;
++        if (carsByGame && t <= CAB)                     /* moves layer */
++            continue;
+         if (t == 15)                                    /* the cable cars: no box of their own */
+             pushOut(p, CAR_POS(c), CAR_YAW(c), CABLE_HALF_WIDTH, CABLE_HEIGHT, CABLE_HALF_LENGTH, -CABLE_HALF_LENGTH);
+         else if (t <= CAB) {
+@@ -257,7 +264,7 @@ void carsPush(float *p)
+             pushOut(p, CAR_POS(c), CAR_YAW(c), TRAIN_HALF_WIDTH, TRAIN_HEIGHT, front, -front);
+         }
+     }
+-    if (!carGone) {
++    if (!carGone && !carsByGame) {
+         b = boxOf(look < 0 ? CAB : look);
+         pushOut(p, TAXI_POS, TAXI_YAW, b[0], b[1], b[2], b[3]);
+     }
+diff --git a/src/mod_foot_door.c b/src/mod_foot_door.c
+index 1e99d87..502a5ce 100644
+--- a/src/mod_foot_door.c
++++ b/src/mod_foot_door.c
+@@ -60,6 +60,7 @@ void stepOut(void)
+ 
+ void stepIn(void)
+ {
++    void movesOff(void);
+     float eye[3], at[3];
+     int i;
+ 
+@@ -67,6 +68,7 @@ void stepIn(void)
+         eye[i] = CAM_EYE[i];
+         at[i] = CAM_EYE[3 + i];
+     }
++    movesOff();                                         /* moves layer: into the car without them, and out of it on foot */
+     VR_MODE = savedMode;
+     CAM_SUBMODE = savedSub;
+     camSnapToCar(0);                                    /* the game's own reset of the chase camera, which starts the eye */
+diff --git a/src/mod_foot_draw.c b/src/mod_foot_draw.c
+index 946bf62..e1b4643 100644
+--- a/src/mod_foot_draw.c
++++ b/src/mod_foot_draw.c
+@@ -1,5 +1,6 @@
+ /* on-foot layer: what is drawn: the driver, the fare walking with him, the gear box. */
+ #include "mod_foot.h"
++#include "mod_moves.h"                                  /* moves layer */
+ 
+ static void drawFare(void);
+ 
+@@ -12,6 +13,8 @@ static float fare[3];                                   /* where the fare walkin
+    L are its gas and brake); in a tram, the tram's own. */
+ int footGear(int gear)
+ {
++    if (out)
++        movesNameDraw();                                /* moves layer: the way of going's name, after a change */
+     if (out || trainRiding())
+         return -1;
+     return tramRiding() ? tramGearDrive() : gear;
+@@ -51,10 +54,12 @@ void drawDriver(void)
+     e = &DRIVERS[d];
+     mtxPush(0);
+     mtxTranslate(POS);
+-    mtxTranslateXYZ(0.0f, jumpY, 0.0f);
++    mtxTranslateXYZ(rideShift[0], jumpY, rideShift[1]);    /* moves layer: where the ride has him drawn */
+     mtxRotY(yaw);
+-    groundTilt(jumpY != 0.0f);                          /* his feet on the slope */
+-    if (gait == 1 && walkFrame > WALK_LAST - SEAM) {   /* ease into the stride's first pose */
++    if (movesTilt() != 2)                               /* moves layer: on a deck deckTilt pitches him; on what is not the ground he */
++        groundTilt(jumpY != 0.0f || movesTilt());       /* is level; else his feet are on the slope */
++    if (movesDraw(e->character, tumble || hail, gait)) {   /* moves layer: riding */
++    } else if (gait == 1 && walkFrame > WALK_LAST - SEAM) {   /* ease into the stride's first pose */
+         humanDrawMix(WALK, (int)walkFrame, WALK, (int)(walkFrame - (WALK_LAST - WALK_FIRST)),
+                      (walkFrame - (WALK_LAST - SEAM)) / SEAM, e->character, 1);
+     } else if (jumpY > 0.0f && !gait) {                /* jumped from standing: running in the air */
+@@ -83,8 +88,10 @@ void drawDriver(void)
+    gait (the seated passenger is hidden: modPassengerDraw). */
+ static void drawFare(void)
+ {
++    static float runFrame = WALK_FIRST;                 /* moves layer: the fare's own stride while he rides */
+     unsigned char *t = ridingTask();
+-    float f[3], to[3], *g;
++    float f[3], to[3], *g, was[2], behind = movesGear() ? FARE_RIDE_BEHIND : FARE_BEHIND;
++    int frame = gait ? (int)walkFrame : 0;
+ 
+     if (!t) {
+         fare[0] = POS[0];                               /* none: the next starts where he is */
+@@ -93,10 +100,23 @@ static void drawFare(void)
+         return;
+     }
+     facing(yaw, f);
+-    to[0] = POS[0] - f[0] * FARE_BEHIND;
+-    to[2] = POS[2] - f[2] * FARE_BEHIND;
++    to[0] = POS[0] - f[0] * behind;
++    to[2] = POS[2] - f[2] * behind;
++    was[0] = fare[0];
++    was[1] = fare[2];
+     fare[0] += (to[0] - fare[0]) * FARE_CATCH;
+     fare[2] += (to[2] - fare[2]) * FARE_CATCH;
++    if (movesGear()) {                                  /* moves layer: he rides, they run after him */
++        float dx = fare[0] - was[0], dz = fare[2] - was[1];
++
++        frame = 0;
++        if (dx * dx + dz * dz > FARE_STILL * FARE_STILL) {
++            runFrame += RUN_RATE;
++            if (runFrame < WALK_FIRST || runFrame >= WALK_LAST)
++                runFrame = WALK_FIRST;
++            frame = (int)runFrame;
++        }
++    }
+     fare[1] = POS[1];
+     g = getCollision2D(fare, 5.0f);
+     if (((int *)g)[7] != -1)
+@@ -104,6 +124,6 @@ static void drawFare(void)
+     mtxPush(0);
+     mtxTranslate(fare);
+     mtxRotY(yaw);
+-    humanDraw(WALK, *(int *)(t + 0x1C), gait ? (int)walkFrame : 0, 1);
++    humanDraw(WALK, *(int *)(t + 0x1C), frame, 1);
+     mtxPop(1);
+ }
+diff --git a/src/mod_foot_view.c b/src/mod_foot_view.c
+index f3360a3..9cbb8b2 100644
+--- a/src/mod_foot_view.c
++++ b/src/mod_foot_view.c
+@@ -1,6 +1,7 @@
+ /* on-foot layer: the cameras: the game's own with the layer's part (modCamera), the one that follows him, looking around, and the chase
+    camera's fit to a taken car and to a slope. */
+ #include "mod_foot.h"
++#include "mod_moves.h"                                  /* moves layer */
+ 
+ int lookYaw = 0, lookPitch = 0;                         /* where it points: his heading, and up (+) or down */
+ static float head[3] = { 0.0f, HEAD_HEIGHT, 0.0f };
+@@ -190,7 +191,7 @@ void followCam(void)
+     behind[2] = POS[2] - d[2] * SLOPE_SPAN;
+     hA = groundAt(ahead);
+     hB = groundAt(behind);
+-    if (hA > -1.0e8f && hB > -1.0e8f) {                  /* rise per unit along his way: + uphill */
++    if (hA > -1.0e8f && hB > -1.0e8f && !movesCamAir()) {   /* rise per unit along his way: + uphill (moves layer: not in a jump) */
+         slope = (hA - hB) / (2.0f * SLOPE_SPAN);
+         if (slope > SLOPE_MAX)
+             slope = SLOPE_MAX;
+@@ -198,10 +199,10 @@ void followCam(void)
+             slope = -SLOPE_MAX;
+     }
+     eye[0] = POS[0] - d[0] * CAM_DIST;
+-    eye[1] = POS[1] + CAM_HEIGHT - slope * CAM_DIST;
++    eye[1] = POS[1] + CAM_HEIGHT - slope * CAM_DIST + movesCamUp();   /* moves layer: up with him in a jump */
+     eye[2] = POS[2] - d[2] * CAM_DIST;
+     target[0] = POS[0] + head[0];
+-    target[1] = POS[1] + head[1] + slope * CAM_LOOK;
++    target[1] = POS[1] + head[1] + slope * CAM_LOOK + movesCamUp();
+     target[2] = POS[2] + head[2];
+     cam[0] = target[0];                                 /* his head: a vehicle between it and the eye brings the eye in */
+     cam[1] = POS[1] + head[1];
+diff --git a/src/mod_foot_walk.c b/src/mod_foot_walk.c
+index b265b20..01184fb 100644
+--- a/src/mod_foot_walk.c
++++ b/src/mod_foot_walk.c
+@@ -195,6 +195,77 @@ void walk(void)
+         standPush();                                    /* standing still: cars and people push him as when he walks */
+ }
+ 
++#include "mod_moves.h"                                  /* moves layer */
++float *GetCollision(float *a, float *b, float rest, float radius);   /* collide.c: a moved along b through the course's surfaces */
++float footPush[2] = { 0.0f, 0.0f };                     /* footStep's last step: how far walls, cars and people moved him (x, z) */
++int footKind = -1;                                      /* the kind of the ground it put him on (the ramp's launch) */
++
++/* moves layer: a step this far along his facing, against walls, cars and people as walk()'s own (0: standing still). 1 when they
++   took more than half of it back: he ran into something. */
++int footStep(float ahead)
++{
++    float step[3], next[3], at[3], by[3], x, z, *ground;
++    int riding = movesOnCars();
++
++    carsByGame = riding;                                /* the cars are the game's to keep him out of */
++    footPush[0] = footPush[1] = 0.0f;
++    if (ahead == 0.0f) {
++        standPush();
++        carsByGame = 0;
++        return 0;
++    }
++    step[0] = -ahead;                                   /* forward is -x */
++    step[1] = step[2] = 0.0f;
++    fromCar(POS, yaw, step, next);
++    x = next[0];
++    z = next[2];
++    at[0] = POS[0];                                     /* the course's surfaces are solid to him as to the taxi: the game's swept */
++    at[1] = POS[1] + WALL_LIFT + jumpY;                 /* move (GetCollision, what carWheelCollision moves each wheel with) takes */
++    at[2] = POS[2];                                     /* his middle along the step and slides it along what it meets. The point */
++    by[0] = next[0] - POS[0];                           /* is SWEEP_BALL across, WALL_LIFT above his feet: the ground he stands on */
++    by[1] = 0.0f;                                       /* is out of its reach up to a 60-degree slope, and so is a step lower */
++    by[2] = next[2] - POS[2];                           /* than the difference */
++    if (riding && jumpY == 0.0f) {                      /* that is standing: a level step this long up a hill brings the point */
++        float rise = groundAt(next) - POS[1];           /* within reach of the road itself (at 5 a frame, from 27 degrees), which */
++                                                        /* is a crash. The step goes up with the ground ahead, as he does; what */
++        if (rise > 0.0f && rise < ahead * SWEEP_STEEP)  /* rises steeper than a road is still in his way */
++            by[1] = rise;
++    }
++    GetCollision(at, by, 0.0f, SWEEP_BALL);
++    next[0] = at[0];
++    next[2] = at[2];
++    next[1] += WALL_LIFT + jumpY;                       /* walls count between their bottom and top: tested at his middle, where he
++                                                           really is, a wall that ends level with the floor he is on (a ledge the
++                                                           taxi drives off) or a low lip is not in his way, and a jump clears
++                                                           what it is higher than. Fences and buildings are walls with no top to
++                                                           speak of (2,332 of the Arcade city's stand 60 or more above the ground
++                                                           beside them, 8 between 2 and 10): no jump crosses those */
++    checkColliWall(next, BODY);
++    next[1] -= WALL_LIFT + jumpY;
++    carsPush(next);
++    pedsPush(next);
++    carsByGame = 0;
++    x -= next[0];
++    z -= next[2];
++    footPush[0] = -x;
++    footPush[1] = -z;
++    if (riding)
++        next[1] += jumpY;                               /* riding, a jump is a real arc: the ground is looked up from where he
++                                                           is, so off a ledge it is the ground below and over a deck it is the deck */
++    ground = movesGround(next);                         /* a deck's: the sea's surface over it (mod_moves.c) */
++    if (((int *)ground)[7] != -1) {
++        if (riding && next[1] - ground[1] >= SNAP_REACH)    /* Psg_SetPosPtr leaves him where he is when the ground is 20 or more
++                                                           from the height asked for: a wall of air at every drop that high (the
++                                                           ramp truck's front, the car park's edge). Riding, he goes off it:
++                                                           asked for at the ground's own height, and rideArc takes him down */
++            next[1] = ground[1];
++        if (!movesSurf(ground, next))
++            psgSetPosPtr(ped, next);
++        footKind = ((int *)ground)[7];
++    }
++    return x * x + z * z > ahead * ahead * 0.25f;
++}
++
+ /* The ground height under a point beside him (his height, then a probe from above), or -1e9: none. */
+ float groundAt(float *p)
+ {
+@@ -203,7 +274,7 @@ float groundAt(float *p)
+     probe[0] = p[0];
+     probe[1] = POS[1] + SLOPE_PROBE;
+     probe[2] = p[2];
+-    g = getCollision2D(probe, 5.0f);
++    g = movesGround(probe);                             /* moves layer: on a deck the sea's surface is ground */
+     return ((int *)g)[7] != -1 ? g[1] : -1.0e9f;
+ }
+ 
+diff --git a/src/mod_moves.c b/src/mod_moves.c
+new file mode 100644
+index 0000000..bc8219e
+--- /dev/null
++++ b/src/mod_moves.c
+@@ -0,0 +1,1368 @@
++/* moves layer: another way of going, with moves of its own on the player: skating is its case. X goes round the ways of going (GEAR_NAMES), whose
++   name shows for a while where the gear box is in the car. The stick pushes him where it points on screen, up to a top speed, in a
++   stride, the easy one and above RIDE_FAST the fast one; let go and he coasts, slowing down, faster downhill and slower uphill; the stick
++   against his way is the brake, and he turns once he has stopped; B or the right trigger while pushing is the dash, the stride faster; A is
++   the jump (take-off, up, coming down, landing), hanging longer than the one on foot and higher at speed; running into something at speed
++   is a crash. A jump taken faster than RIDE_TRICK is a trick instead, and lasts as long as the trick's clip. Coming down on a car he
++   stands on its roof; reaching a car's back slowly he holds on and is towed.
++
++   The clips and the gear's model come from a file of the mod's own a gear (pack_moves.py), read into the mod-heap layer's memory: one
++   gear's is there at a time. */
++#include "mod_moves.h"
++#include "mod_heap.h"
++
++int ADXF_Open(char *name, void *attribute);             /* the stream library gdc_FileLoad reads with: a handle, 0 when it will not open */
++int ADXF_GetFsizeSct(int file);                         /* its size in 2048-byte sectors */
++int ADXF_ReadNw32(int file, int sectors, void *where);  /* where: 32-byte aligned */
++int ADXF_GetStat(int file);                             /* 3: read, 4: failed */
++int ADXF_Close(int file);
++int pfSetFont(int font);                                /* the game's text: the HUD's calls */
++void pfSize(float x, float y);
++void pfSetZ(float z);
++void pfColor(int a, int b, int c, int d);
++void pfTextCenterPut(int x, int y, char *s);
++void CalcShadow4Normal(float *to, float *normal);       /* Psg_SetPosPtr's shadow tilt from the ground's normal */
++void nlUnitVector(float *v);
++void nlOuterProduct(float *a, float *b, float *out);
++
++#define GAME_NO         (*(int *)0x0C1EE210)            /* the city: 0 Arcade, 1 Original, 2 the Crazy Box */
++#define SEA_LEVEL       (*(float *)0x0C274258)          /* InitEffect: the city's sea surface, where the game's bubbles stop rising
++                                                           (-1237 the Arcade city, -30 the Original) */
++
++/* A gear's file: "MOVE", the clip count, the model block's offset (0: none), the model's scale, how much higher he stands on it, a deck's
++   length and how far its wheels are under its origin, 0; then per clip {frame count, offset of its records}. The model block: "GEAR", the
++   model's offset in the block (the right foot's), the left foot's (0 for a deck), the texture count, the texture table's offset, the first
++   texture number. */
++#define FILE_MAGIC      0x45564F4D
++#define MODEL_MAGIC     0x52414547
++static unsigned int *moves = 0;                         /* the file in RAM, 0 without one */
++static unsigned int *model = 0;                         /* its model block */
++static void *room = 0;                                  /* the memory it is in */
++static int held = 0;                                    /* whose it is: GEAR_NONE none */
++static int loadFile = 0, loadGear = 0;                  /* the read under way (its handle, 0 none), and whose */
++static char *gearNames[GEARS] = GEAR_NAMES;
++static char *gearFiles[GEARS] = GEAR_FILES;
++int rideSounds[RIDE_SOUNDS] = RIDE_SOUND_NUMBERS;
++
++int rideClip = -1;                                      /* the clip shown, -1 none */
++static float rideKey = 0.0f;
++static Motion playing = { 0, 15, 0 };
++static Motion from = { 0, 15, 0 };                      /* the clip before, held at fromKey while the new one eases in */
++static int fromKey = 0;
++static int blend = 0;                                   /* frames of that left */
++
++/* Him among the game's collision objects (ExecColliObj): a sphere, as a postbox or a crate is one. The game tests it against every
++   car's box at his real height (colliBoxSphere: inside the box's footprint and between the car's centre and its height plus the
++   sphere's radius) and pushes it out, so a car is in his way as high as it is and no higher. The object is the game's ColliObj:
++   position, velocity, the distance to the taxi's, the impact, the kinds that hit it, two words and its list node. */
++#define RIDE_KIND       16                              /* a sphere kind: radius 6, mass 30 (the table at 0x0C0ED440) */
++#define RIDE_BALL       6.0f                            /* that radius: the sphere stands on his feet */
++static float body[12];
++static float sent[3];                                   /* where the sphere was put: elsewhere after the pass, a car pushed it */
++static int onCars = 0;                                  /* 1 while it is in the game's lists */
++static int trigger = 0;                                 /* 1 while the right trigger is pulled: the dash starts on the pull */
++int rideGear = 0;                                       /* the way of going */
++static float leanAt = 0.0f;                             /* a deck's lean: -1 to 1 */
++static int padWas = 0;                                  /* the d-pad's up last frame (held, with the stick pushed up) */
++static int next = GEAR_FIRST;                           /* the way of going X puts on next */
++static int nameShow = 0;                                /* frames the way of going's name is still shown (movesNameDraw) */
++float rideSpeed = 0.0f;
++int rideDash = 0;                                       /* frames of dash left */
++static int falling = 0;                                 /* 1 while the fall plays: no control */
++static float slide = 0.0f, slideOff = 0.0f;             /* the crash's speed back, and what it loses a frame */
++static float shove[2] = { 0.0f, 0.0f };                 /* how far the game's pass moved him this frame (x, z) */
++int rideAir = 0;                                        /* 1 from the take-off to the landing */
++float rideRise[2] = { RIDE_GROUNDED, RIDE_GROUNDED };   /* the height his last two steps on the ground gained */
++int rideLanding = 0;                                    /* 1 while the landing plays */
++static int rideSurfing = 0;                             /* 1 while the deck rides the sea's surface */
++int rideBraking = 0;                                    /* 1 while the stick is against his way and he still moves */
++int rideTrick = -1;                                     /* the trick's clip while a trick jump lasts, -1 in a plain jump */
++float rideHang = RIDE_GRAVITY;                          /* the gravity of the jump he is in */
++static unsigned int dice = 1;                           /* stepped every frame of the ride: which trick */
++int rideWait = 0;                                       /* frames until a car's back takes him again */
++static unsigned char *rideRoof = 0;                     /* the car he stands on, 0 when on none */
++static float roofAt[3];                                 /* where on it, in the car's axes */
++static unsigned char *rideGrab = 0;                     /* the car he holds on to */
++static unsigned char *seen = 0;                         /* the car whose back he was behind last frame, or the one he is on or holds */
++static float seenAt[3];                                 /* where it was then */
++static int seenYaw = 0;
++static float carV[2] = { 0.0f, 0.0f };                  /* what the car he is on or holds moved this frame (x, z) */
++float rideShift[2] = { 0.0f, 0.0f };                    /* he is drawn this far (x, z) from where he is */
++
++/* A clip's frame count: 0 when the file has none. */
++static int clipFrames(int c)
++{
++    return moves && c < (int)moves[1] ? (int)moves[8 + 2 * c] : 0;
++}
++
++static void play(int c)
++{
++    if (!clipFrames(c))
++        c = MOVE_STAND;
++    playing.frames = clipFrames(c) + 1;                 /* record 0 is never drawn */
++    playing.data = (unsigned char *)moves + moves[9 + 2 * c];
++}
++
++/* Shows a clip from its start (-1: none); with ease, the one before eases into it; in step, it starts where the one before was
++   (one stride for another). */
++static void showAt(int c, int ease, int step)
++{
++    float was = rideKey;
++
++    if (c == rideClip)
++        return;
++    blend = 0;
++    if (ease && rideClip >= 0 && c >= 0) {
++        from = playing;
++        fromKey = (int)rideKey;
++        blend = RIDE_BLEND;
++    }
++    rideClip = c;
++    rideKey = 0.0f;
++    if (c >= 0) {
++        play(c);
++        if (step && was < (float)(playing.frames - 2))
++            rideKey = was;
++    }
++}
++
++void rideShow(int c, int ease)
++{
++    showAt(c, ease, 0);
++}
++
++/* The clip shown runs on a frame (times rate), looping. Once: it stops on its last frame instead, and that is 1. */
++static int runAt(int once, float rate)
++{
++    if (blend)
++        blend--;
++    if (rideKey + RIDE_RATE * rate >= (float)(playing.frames - 2)) {
++        if (once)
++            return 1;
++        rideKey = 0.0f;
++    } else
++        rideKey += RIDE_RATE * rate;
++    return 0;
++}
++
++int rideRun(int once)
++{
++    return runAt(once, 1.0f);
++}
++
++static void rest(void)
++{
++    rideSpeed = 0.0f;
++    rideDash = 0;
++    falling = 0;
++    rideAir = 0;
++    rideLanding = 0;
++    rideBraking = 0;
++    rideTrick = -1;
++    rideHang = RIDE_GRAVITY;
++    rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++    rideRoof = rideGrab = seen = 0;
++    rideWait = 0;
++    rideShift[0] = rideShift[1] = 0.0f;
++}
++
++/* Every frame on foot, riding or not. A move can leave him past a wall, where there is no ground: every step
++   is only taken onto ground (carsPushed, footStep), so from there he could not move again. The last place he stood on the ground is kept,
++   and after RIDE_LOST frames with no ground under him he is put back there, at rest. */
++#define RIDE_LOST       60
++static float keep[3];
++static int kept = 0, lost = 0;
++
++void movesKeepIn(void)
++{
++    if (((int *)getCollision2D(POS, 5.0f))[7] != -1) {
++        lost = 0;
++        if (jumpY == 0.0f && jumpV == 0.0f && !rideRoof && !rideGrab) {
++            keep[0] = POS[0];
++            keep[1] = POS[1];
++            keep[2] = POS[2];
++            kept = 1;
++        }
++        return;
++    }
++    if (!kept || ++lost < RIDE_LOST)
++        return;
++    lost = 0;
++    rest();
++    jumpY = jumpV = 0.0f;
++    psgSetPosPtr(ped, keep);
++    if (rideGear)
++        rideShow(MOVE_STAND, 0);
++}
++
++/* The ground the deck rides at a point: the game's own (GetCollision2D's record), or over the sea its surface, on the deck in a
++   city, from on it or above it. The on-foot files look the ground up through this. */
++static float sea[8];                                    /* the surface as a ground record */
++
++float *movesGround(float *p)
++{
++    float *g = getCollision2D(p, 5.0f);
++    int kind = ((int *)g)[7], i;
++
++    if (rideGear != GEAR_DECK || GAME_NO > 1 || (kind != SEA_BED && kind != SEA_SAND && kind != SEA_SHALLOW) || g[1] >= SEA_LEVEL
++        || (!rideSurfing && POS[1] + jumpY < SEA_LEVEL - SURF_CATCH))
++        return g;
++    for (i = 0; i < 8; i++)
++        sea[i] = g[i];
++    sea[1] = SEA_LEVEL;                                 /* (its kind stays the one under it) */
++    sea[3] = sea[5] = 0.0f;                             /* level: the normal straight up */
++    sea[4] = 1.0f;
++    return sea;
++}
++
++/* He is put where a step takes him (footStep): on the sea's surface as Psg_SetPosPtr puts him on the ground (which, the bottom too far
++   under the height asked for, would leave him where he is). 1: he is on the sea. */
++int movesSurf(float *ground, float *at)
++{
++    rideSurfing = (ground == sea);
++    if (!rideSurfing)
++        return 0;
++    POS[0] = at[0];
++    POS[1] = SEA_LEVEL;
++    POS[2] = at[2];
++    CalcShadow4Normal(&ped[5], &ground[3]);
++    return 1;
++}
++
++/* Off the deck on the sea: he goes down to the bottom, a fall from the surface. */
++static void sink(void)
++{
++    float *g = getCollision2D(POS, 5.0f), at[3];
++
++    rideSurfing = 0;
++    at[0] = POS[0];
++    at[1] = g[1];
++    at[2] = POS[2];
++    jumpY = POS[1] - g[1];
++    jumpV = 0.0f;
++    psgSetPosPtr(ped, at);
++}
++
++static void soundsOff(void);
++
++/* The gear off: into the car. */
++void movesOff(void)
++{
++    soundsOff();
++    rideGear = 0;
++    rest();
++    rideClip = -1;
++}
++
++/* A deck follows what it is on: on the ground he and it pitch to the slope under its two ends. Called with the clips' axes current (right
++   +x, up +y, front -z); the turn is given as where +x and +y go. */
++static void deckTilt(void)
++{
++    static float pitchAt = 0.0f;
++    float f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f }, a[3], b[3], hA, hB;
++    float pitch = 0.0f, x[3], y[3];
++
++    if (jumpY == 0.0f && !rideRoof) {
++        fromCar(o, yaw, l, f);
++        a[0] = POS[0] + f[0] * DECK_LONG * 0.5f;
++        a[2] = POS[2] + f[2] * DECK_LONG * 0.5f;
++        b[0] = POS[0] - f[0] * DECK_LONG * 0.5f;
++        b[2] = POS[2] - f[2] * DECK_LONG * 0.5f;
++        a[1] = b[1] = POS[1];
++        hA = groundAt(a);
++        hB = groundAt(b);
++        if (hA > -1.0e8f && hB > -1.0e8f)
++            pitch = (float)(short)arcTan2(hA - hB, DECK_LONG);
++        if (pitch > (float)DECK_TILT_MOST)
++            pitch = (float)DECK_TILT_MOST;
++        if (pitch < -(float)DECK_TILT_MOST)
++            pitch = -(float)DECK_TILT_MOST;
++    }
++    pitchAt += (pitch - pitchAt) * DECK_TILT_EASE;
++    x[0] = 1.0f;                                        /* the pitch: his front (-z) up by it */
++    x[1] = x[2] = 0.0f;
++    y[0] = 0.0f;
++    y[1] = nlCos((int)pitchAt);
++    y[2] = nlSin((int)pitchAt);
++    vsklRotate(x, y);
++}
++
++/* ---- The file ---- */
++
++/* Every frame: has the read under way come? Then its clips and its model are there, the model with its textures. */
++static void loadPoll(void)
++{
++    unsigned int *table;
++    int state, i;
++
++    if (!loadFile)
++        return;
++    state = ADXF_GetStat(loadFile);
++    if (state != 3 && state != 4)
++        return;
++    ADXF_Close(loadFile);
++    loadFile = 0;
++    moves = (unsigned int *)(((unsigned int)room + 31) & ~31);
++    if (state == 4 || moves[0] != FILE_MAGIC) {
++        moves = 0;
++        return;
++    }
++    held = loadGear;
++    if (!moves[2])
++        return;
++    model = (unsigned int *)((unsigned char *)moves + moves[2]);
++    if (model[0] != MODEL_MAGIC) {
++        model = 0;
++        return;
++    }
++    table = (unsigned int *)((unsigned char *)model + model[4]);
++    for (i = 0; i < (int)model[3]; i++)
++        table[i * 4 + 2] += (unsigned int)model;        /* data offsets to addresses */
++    nlObjPutLoadTexture((unsigned char *)model + model[1], table - 4 * model[5]);   /* the loader indexes the table by texture number, */
++    if (model[2])                                                                   /* ours from model[5] */
++        nlObjPutLoadTexture((unsigned char *)model + model[2], table - 4 * model[5]);
++}
++
++/* Until the read under way has come (or failed). gdc_FileLoad's call too, before any read of the game's: the two are never at the disc
++   together. */
++void movesLoadWait(void)
++{
++    while (loadFile)
++        loadPoll();
++}
++
++/* A gear's file into memory, in the other's place: the read is started and the game goes on (nothing of it is shown on foot); loadPoll sees
++   it come. */
++static void loadStart(int which)
++{
++    int file = 0, tries, size;
++
++    if (held == which || (loadFile && loadGear == which) || !gearFiles[which])
++        return;
++    movesLoadWait();
++    moves = model = 0;
++    held = GEAR_NONE;
++    modFree(room);
++    room = 0;
++    for (tries = 0; tries < 120 && !file; tries++)
++        file = ADXF_Open(gearFiles[which], 0);
++    if (!file)
++        return;
++    size = ADXF_GetFsizeSct(file);
++    room = modAlloc(size * 2048 + 32);
++    if (!room) {                                        /* bigger than what the heap has left */
++        ADXF_Close(file);
++        return;
++    }
++    ADXF_ReadNw32(file, size, (void *)(((unsigned int)room + 31) & ~31));
++    loadFile = file;
++    loadGear = which;
++}
++
++/* The hail's button, for footFrame: a press of the d-pad's up (the hand goes up), on foot. The pad's library sets the d-pad's bits
++   for the stick too, so up is the d-pad's only while the stick is not pushed up. Left and right are left for other things. */
++int movesHail(void)
++{
++    int c = PAD_HELD & PAD_UP, press;
++
++    if ((PAD_STICK_Y >> 8) - 128 < -RIDE_STICK_UP) {    /* up < 0 */
++        padWas = PAD_UP;
++        return 0;
++    }
++    press = c & ~padWas;
++    padWas = c;
++    return press && !rideGear;
++}
++
++/* The way of going (drawFare: the fare runs after him). */
++int movesGear(void)
++{
++    return rideGear;
++}
++
++/* 1 while the game's collision pass keeps him out of the cars. */
++int movesOnCars(void)
++{
++    return onCars;
++}
++
++/* Every frame, before the cars move and the game's collision pass (modTraffic): riding, outside the car, the sphere is
++   in the game's lists, where he is; else it is not. */
++void movesCars(void)
++{
++    float at[3];
++    int want = (out && rideGear);
++
++    loadPoll();                                         /* (in the car too) */
++    if (!want) {
++        if (onCars)
++            KillColliObj(body);
++        onCars = 0;
++        return;
++    }
++    at[0] = POS[0];
++    at[1] = POS[1] + jumpY + RIDE_BALL + (rideRoof ? RIDE_ROOF_LIFT : 0.0f);
++    at[2] = POS[2];
++    if (!onCars) {
++        int i;
++
++        for (i = 0; i < 12; i++)
++            body[i] = 0.0f;
++        sent[0] = at[0];
++        sent[1] = at[1];
++        sent[2] = at[2];
++        SetColliObj(body, RIDE_KIND);
++        if (!((void **)body)[11])                       /* no node left */
++            return;
++        onCars = 1;
++    }
++    body[3] = at[0] - sent[0];                          /* his velocity: the hit's strength comes from the closing speed */
++    body[4] = at[1] - sent[1];
++    body[5] = at[2] - sent[2];
++    body[0] = sent[0] = at[0];
++    body[1] = sent[1] = at[1];
++    body[2] = sent[2] = at[2];
++    ((int *)body)[8] = 0;                               /* the kinds that hit it */
++}
++
++/* After the pass: where a car pushed the sphere, he goes. Out of a side he is moved there (1: something hit him); out of the roof he
++   is lifted onto it. */
++static int carsPushed(void)
++{
++    float next[3], dx, dy, dz;
++
++    shove[0] = shove[1] = 0.0f;
++    if (!onCars)
++        return 0;
++    dx = body[0] - sent[0];
++    dy = body[1] - sent[1];
++    dz = body[2] - sent[2];
++    sent[0] = body[0];
++    sent[1] = body[1];
++    sent[2] = body[2];
++    if (dy > 0.0f && dy * dy > dx * dx + dz * dz) {     /* up more than aside: the roof (a side's push leans with the car on a hill) */
++        jumpY += dy;
++        if (jumpV < 0.0f)
++            jumpV = 0.0f;
++    }
++    shove[0] = dx;
++    shove[1] = dz;
++    if (dx == 0.0f && dz == 0.0f)
++        return 0;
++    next[0] = POS[0] + dx;
++    next[1] = POS[1];
++    next[2] = POS[2] + dz;
++    if (((int *)getCollision2D(next, 5.0f))[7] != -1)
++        psgSetPosPtr(ped, next);
++    return 1;
++}
++
++/* A car's box, place and heading: a traffic car with a box of its own, or the taxi left standing. 0: none of those. */
++static float *carShape(unsigned char *c, float **at, int *heading)
++{
++    int t = c == TAXI ? (look < 0 ? CAB : look) : CAR_TYPE(c);
++
++    if (t < 0 || t > CAB)                               /* a tram, a train: no box of its own */
++        return 0;
++    *at = c == TAXI ? TAXI_POS : CAR_POS(c);
++    *heading = c == TAXI ? TAXI_YAW : CAR_YAW(c);
++    return boxOf(t);
++}
++
++/* 1 while a car is still one of this frame's (or the cab, still there). */
++static int carThere(unsigned char *c)
++{
++    int i;
++
++    if (c == TAXI)
++        return !carGone;
++    for (i = 0; i < carCount; i++)
++        if (CAR_LIST[i] == c)
++            return 1;
++    return 0;
++}
++
++/* The car he is on or holds, followed: what it moved since last frame is carV, what it turned is the return. */
++static int carFollow(unsigned char *c, float *at, int heading)
++{
++    int turned = 0;
++
++    carV[0] = carV[1] = 0.0f;
++    if (seen == c) {
++        carV[0] = at[0] - seenAt[0];
++        carV[1] = at[2] - seenAt[2];
++        turned = (short)(heading - seenYaw);
++    }
++    seen = c;
++    seenAt[0] = at[0];
++    seenAt[1] = at[1];
++    seenAt[2] = at[2];
++    seenYaw = heading;
++    return turned;
++}
++
++/* 1 when the car followed is no longer where it could have driven to in a frame. */
++static int carJumped(unsigned char *c, float *at)
++{
++    float dx = at[0] - seenAt[0], dz = at[2] - seenAt[2];
++
++    return seen == c && dx * dx + dz * dz > RIDE_CAR_JUMP * RIDE_CAR_JUMP;
++}
++
++/* How fast the car goes the way he faces. */
++static float carAlong(void)
++{
++    float o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f }, f[3];
++
++    fromCar(o, yaw, l, f);
++    return carV[0] * f[0] + carV[1] * f[2];
++}
++
++/* Off the car he was on or held: its speed along his way is his as well. */
++static void carLeave(void)
++{
++    rideSpeed += carAlong();
++    if (rideSpeed < 0.0f)
++        rideSpeed = 0.0f;
++    if (rideSpeed > RIDE_TOWED_MAX)
++        rideSpeed = RIDE_TOWED_MAX;
++    rideRoof = rideGrab = seen = 0;
++}
++
++/* He is put at a point in a car's axes, on the ground under it. 0: there is none. */
++static int carPut(float *at, int heading, float *l)
++{
++    float p[3], *g;
++
++    fromCar(at, heading, l, p);
++    p[1] = POS[1] + jumpY;
++    g = (float *)getCollision2D(p, 5.0f);
++    if (((int *)g)[7] == -1)
++        return 0;
++    p[1] = g[1];
++    psgSetPosPtr(ped, p);
++    return 1;
++}
++
++/* In the air, coming down: a car's top under his feet is where he lands. 1: on one. */
++static int roofCatch(void)
++{
++    float feet = POS[1] + jumpY, *at, *b, l[3], top;
++    int i, h;
++
++    if (jumpV > 0.0f)
++        return 0;
++    for (i = 0; i <= carCount; i++) {
++        unsigned char *c = i < carCount ? CAR_LIST[i] : carGone ? 0 : TAXI;
++
++        if (!c || !(b = carShape(c, &at, &h)))
++            continue;
++        toCar(at, h, POS, l);
++        if (l[0] <= -b[0] || l[0] >= b[0] || l[2] >= b[2] || l[2] <= b[3])
++            continue;
++        top = at[1] + b[1];
++        if (feet < top - RIDE_ROOF_UNDER || feet + jumpV > top)
++            continue;
++        rideRoof = c;
++        rideGrab = 0;
++        seen = 0;
++        carFollow(c, at, h);
++        roofAt[0] = l[0];
++        roofAt[1] = 0.0f;
++        roofAt[2] = l[2];
++        jumpY = top - POS[1] > 0.1f ? top - POS[1] : 0.1f;
++        jumpV = 0.0f;
++        rideSpeed = 0.0f;                               /* he stands on it */
++        rideDash = 0;
++        return 1;
++    }
++    return 0;
++}
++
++/* On a roof, before his own step: the car has moved and turned, and he with it. 0: the car is gone, he is in the air. */
++static int roofCarry(void)
++{
++    float *at, *b;
++    int h;
++
++    if (!carThere(rideRoof) || !(b = carShape(rideRoof, &at, &h)) || carJumped(rideRoof, at))
++        return 0;
++    yaw += carFollow(rideRoof, at, h);
++    if (!carPut(at, h, roofAt))
++        return 0;
++    jumpY = at[1] + b[1] - POS[1] > 0.1f ? at[1] + b[1] - POS[1] : 0.1f;
++    jumpV = 0.0f;
++    return 1;
++}
++
++/* And after it: where on the roof he is now. 0: past its edge. */
++static int roofStay(void)
++{
++    float *at, *b, l[3];
++    int h;
++
++    b = carShape(rideRoof, &at, &h);
++    toCar(at, h, POS, l);
++    if (l[0] <= -b[0] || l[0] >= b[0] || l[2] >= b[2] || l[2] <= b[3])
++        return 0;
++    roofAt[0] = l[0];
++    roofAt[2] = l[2];
++    return 1;
++}
++
++/* On the ground: behind a car's back, facing its way and closing on it slowly, he takes hold of it. The car's speed is known from
++   the second frame he is there. 1: holding. */
++static int grabCatch(void)
++{
++    float o[3] = { 0.0f, 0.0f, 0.0f }, mine[3] = { -1.0f, 0.0f, 0.0f }, ahead[3] = { 0.0f, 0.0f, 1.0f }, f[3], w[3], *at, *b, l[3];
++    int i, h;
++
++    if (rideWait)                                       /* (he has just let go of one) */
++        return 0;
++    fromCar(o, yaw, mine, f);
++    for (i = 0; i < carCount; i++) {
++        unsigned char *c = CAR_LIST[i];
++
++        if (!(b = carShape(c, &at, &h)))
++            continue;
++        toCar(at, h, POS, l);
++        if (l[0] <= -b[0] || l[0] >= b[0] || l[2] >= b[3] || l[2] <= b[3] - RIDE_BALL - RIDE_GRAB_NEAR
++            || l[1] > b[1] || l[1] < -b[1])
++            continue;
++        fromCar(o, h, ahead, w);
++        if (f[0] * w[0] + f[2] * w[2] < RIDE_GRAB_WAY)
++            continue;
++        if (seen != c || carJumped(c, at)) {            /* its speed next frame */
++            seen = 0;
++            carFollow(c, at, h);
++            return 0;
++        }
++        carFollow(c, at, h);
++        if (rideSpeed - carAlong() > RIDE_GRAB_SLOW)
++            return 0;
++        rideGrab = c;
++        roofAt[0] = l[0];
++        roofAt[1] = 0.0f;
++        roofAt[2] = b[3] - RIDE_BALL - RIDE_GRAB_HOLD;
++        rideDash = 0;
++        rideBraking = 0;
++        rideShow(MOVE_CAR_GRAB, 1);
++        return 1;
++    }
++    seen = 0;
++    return 0;
++}
++
++/* A frame holding on: he is behind the car, facing its way, at its speed. 0: he has let go (the stick away from the car's way, the
++   jump, or the car is gone), with the car's speed. */
++static int grabHold(int ground)
++{
++    float *at, *b;
++    int h, turn;
++
++    if (!carThere(rideGrab) || !(b = carShape(rideGrab, &at, &h)) || carJumped(rideGrab, at)) {
++        rideRoof = rideGrab = seen = 0;
++        return 0;
++    }
++    carFollow(rideGrab, at, h);
++    yaw = (short)(h + RIDE_TURN);                       /* his forward (-x) along the car's (+z) */
++    rideSpeed = carAlong();
++    if (rideSpeed < 0.0f)
++        rideSpeed = 0.0f;
++    if (rideSpeed > RIDE_TOWED_MAX)
++        rideSpeed = RIDE_TOWED_MAX;
++    if (!ground || (rideStick(&turn) && (turn > RIDE_GRAB_AWAY || turn < -RIDE_GRAB_AWAY)) || !carPut(at, h, roofAt)) {
++        rideRoof = rideGrab = seen = 0;
++        rideWait = RIDE_WAIT;
++        return 0;
++    }
++    rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++    rideRun(0);
++    return 1;
++}
++
++/* ---- The sounds ---- */
++
++void rideSound(int which)
++{
++    if (rideSounds[which])
++        soundRequest(rideSounds[which], RIDE_SOUND_CHANNEL);
++}
++
++static int soundRoll = 0;                               /* 1 while the held sound plays */
++static int soundBrake = 0, soundAir = 0;                /* what he was doing last frame */
++static int soundClip = -1;                              /* the clip shown last frame, and where in it */
++static float soundKey = 0.0f;
++
++/* The held sounds stopped: off the gear, into a car, at a run's start. */
++static void soundsOff(void)
++{
++    if (soundRoll)
++        rideSound(RIDE_SOUND_ROLL_STOP);
++    soundRoll = soundBrake = soundAir = 0;
++    soundClip = -1;
++}
++
++/* Every frame of the ride, after it: what he does now against what he did a frame ago. */
++static void sounds(void)
++{
++    int rolling = rideGear == GEAR_DECK && !rideAir && !falling && !rideSurfing && rideSpeed > RIDE_REST;
++    int stride = rideGear == GEAR_FEET && !rideAir && !rideBraking && (rideClip == MOVE_STRIDE || rideClip == MOVE_STRIDE_FAST);
++
++    if (rolling != soundRoll)
++        rideSound(rolling ? RIDE_SOUND_ROLL : RIDE_SOUND_ROLL_STOP);
++    soundRoll = rolling;
++    if (rideGear && rideBraking && !soundBrake)
++        rideSound(RIDE_SOUND_BRAKE);
++    soundBrake = rideBraking;
++    if (rideGear == GEAR_DECK && soundAir && !rideAir && !falling)
++        rideSound(RIDE_SOUND_LAND);
++    soundAir = rideAir;
++    if (stride && (rideClip != soundClip || rideKey < soundKey))   /* a stride clip begun, or come round */
++        rideSound(RIDE_SOUND_STRIDE);
++    soundClip = stride ? rideClip : -1;
++    soundKey = rideKey;
++}
++
++/* ---- The ride ---- */
++
++/* At every run's start: on foot, the first gear's file asked for. */
++void movesRunStart(void)
++{
++    soundsOff();
++    rideClip = -1;
++    rideGear = GEAR_NONE;
++    nameShow = 0;
++    onCars = 0;                                         /* the game has emptied its lists (gameState0's InitColliObj) */
++    kept = lost = 0;
++    rest();
++    next = GEAR_FIRST;
++    loadStart(next);
++    movesLoadWait();
++}
++
++/* The stick, as walk() reads it: 1 when it is out of its dead zone, and then *to is the turn from his facing to where it points on
++   screen. */
++int rideStick(int *to)
++{
++    int sx = (PAD_STICK_X >> 8) - 128;
++    int sy = (PAD_STICK_Y >> 8) - 128;                  /* up < 0 */
++    float cam[3], fwd[3], f[3], f2[3], want[3], len, cross;
++    int turn;
++
++    if (!(sx > STICK_DEAD || sx < -STICK_DEAD || sy > STICK_DEAD || sy < -STICK_DEAD))
++        return 0;
++    f[0] = -nlCos(yaw);                                 /* his facing: the motions' forward is local -x */
++    f[1] = 0.0f;
++    f[2] = nlSin(yaw);
++    cam[0] = CAM_EYE[0];                                /* camera forward, on the ground plane */
++    cam[1] = POS[1];
++    cam[2] = CAM_EYE[2];
++    len = vecDistance(POS, cam);
++    if (len < 1.0f) {                                   /* the camera on top of him: his facing is forward */
++        fwd[0] = f[0];
++        fwd[1] = 0.0f;
++        fwd[2] = f[2];
++    } else {
++        nlSubVector3op(fwd, POS, cam);
++        nlScaleVector(fwd, fwd, 1.0f / len);
++    }
++    want[0] = fwd[0] * (float)(-sy) + (-fwd[2]) * (float)sx;   /* forward and right */
++    want[1] = 0.0f;
++    want[2] = fwd[2] * (float)(-sy) + fwd[0] * (float)sx;
++    f2[0] = -nlCos(yaw + 0x400);                        /* which way a bigger heading turns */
++    f2[2] = nlSin(yaw + 0x400);
++    cross = f[2] * want[0] - f[0] * want[2];
++    turn = (short)arcTan2(cross, nlInnerProduct(f, want));
++    if (f[2] * f2[0] - f[0] * f2[2] < 0.0f)
++        turn = -turn;
++    *to = turn;
++    return 1;
++}
++
++static float *shove3(void)
++{
++    static float v[3];
++
++    v[0] = shove[0];
++    v[1] = 0.0f;
++    v[2] = shove[1];
++    return v;
++}
++
++/* The contact step: what this frame's pushes (footStep's and the game's pass) make of his move. The push points out of what he met,
++   so its share along his heading is the sine of the angle he met it at. HIT_TURN leaves his heading along it. */
++static int contact(int ground)
++{
++    float f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f }, p[3], len, into;
++
++    p[0] = footPush[0] + shove[0];
++    p[1] = 0.0f;
++    p[2] = footPush[1] + shove[1];
++    len = vecDistance(p, o);
++    if (len < 0.01f)
++        return HIT_NONE;
++    p[0] /= len;
++    p[2] /= len;
++    fromCar(o, yaw, l, f);                              /* his heading: forward is -x */
++    into = -(f[0] * p[0] + f[2] * p[2]);                /* 1: straight into it */
++    if (into <= 0.0f || rideSpeed <= RIDE_CRASH)        /* pushed from behind or the side, or slow */
++        return ground && nlLength(shove3(), o) > rideSpeed + RIDE_SHOVE ? HIT_SHOVE   /* further than his own step took him in */
++               : into > RIDE_SLIDE_SIN ? HIT_STOP : HIT_NONE;
++    if (into < RIDE_SLIDE_SIN)
++        return HIT_SLIDE;
++    if (into < RIDE_TURN_SIN) {
++        if (!ground)                                    /* no steering in the air */
++            return HIT_SLIDE;
++        yaw = (short)arcTan2(f[2] + into * p[2], -(f[0] + into * p[0]));   /* his heading less its share into it */
++        return HIT_TURN;
++    }
++    return HIT_CRASH;
++}
++
++/* A step in the air: the ground under him has moved by what the step went up or down, his height above the sea has not. */
++void rideArc(float y)
++{
++    if (jumpY <= 0.0f && jumpV == 0.0f)
++        return;
++    jumpY += y - POS[1];
++    if (jumpY <= 0.0f) {                                /* the ground has come up to him */
++        jumpY = 0.0f;
++        if (jumpV < 0.0f)
++            jumpV = 0.0f;
++    }
++}
++
++/* 1 when the gear's file has the tricks. */
++static int canTrick(void)
++{
++    return clipFrames(MOVE_TRICK_A) && clipFrames(MOVE_TRICK_B);
++}
++
++/* The ground has fallen away from under his last steps (y: his height before this one): he goes on in the air the way he was going,
++   1. Off a slope's end at speed it is a launch, a trick with no button, as long in the air as its clip. */
++static int edge(float y, int kind)
++{
++    float up = rideRise[0] < rideRise[1] ? rideRise[0] : rideRise[1], gap = y + up - POS[1], time;
++
++    if (gap <= RIDE_EDGE || gap + up <= 0.0f)
++        return 0;
++    rideAir = 1;
++    rideLanding = 0;
++    rideTrick = -1;
++    rideHang = RIDE_GRAVITY;
++    jumpY = gap;
++    jumpV = up;
++    if (canTrick() && (kind == RIDE_RAMP ? rideSpeed > RIDE_SLOW : rideSpeed > RIDE_LAUNCH && up > rideSpeed * RIDE_LAUNCH_SLOPE)) {   /* (the climb costs him
++                                                           more speed than pushing leaves over RIDE_LAUNCH at a truck's far end) */
++        rideTrick = MOVE_TRICK_A + (dice >> 8 & 1);     /* tricks that end facing the way he went */
++        time = (float)(clipFrames(rideTrick) - 1) / RIDE_RATE;
++        if (jumpV < 4.0f * RIDE_TRICK_HIGH / time)
++            jumpV = 4.0f * RIDE_TRICK_HIGH / time;
++        if (jumpV > 4.0f * RIDE_LAUNCH_HIGH / time)
++            jumpV = 4.0f * RIDE_LAUNCH_HIGH / time;
++        rideHang = 2.0f * jumpV / time;                 /* back at the take-off's height as the clip ends */
++        rideShow(rideTrick, 1);
++    } else
++        rideShow(jumpV > 0.0f ? MOVE_JUMP_UP : MOVE_JUMP_DOWN, 1);
++    return 1;
++}
++
++/* The jump: faster than RIDE_TRICK a trick, as long as its clip; else the plain one, its take-off the clip given. up: what the
++   ground he leaves was rising a frame, which goes on under the jump: down a hill the jump is over the hill as it is
++   over the flat, up one it is higher. */
++void rideJump(float up, int start)
++{
++    float time;
++
++    if (rideSpeed > RIDE_TRICK && canTrick()) {
++        rideTrick = MOVE_TRICK_A + (dice >> 8 & 1);
++        time = (float)(clipFrames(rideTrick) - 1) / RIDE_RATE;
++        rideHang = 8.0f * RIDE_TRICK_HIGH / (time * time);
++        jumpV = 4.0f * RIDE_TRICK_HIGH / time + up;
++        if (jumpV > 4.0f * RIDE_LAUNCH_HIGH / time)
++            jumpV = 4.0f * RIDE_LAUNCH_HIGH / time;
++        if (up > 0.0f)
++            rideHang = 2.0f * jumpV / time;             /* (still down at the take-off's height as the clip ends) */
++        rideShow(rideTrick, 1);
++    } else {
++        float flat = RIDE_JUMP_COLD;
++
++        jumpV = flat + up;
++        if (jumpV > flat && jumpV * jumpV > 2.0f * RIDE_GRAVITY * RIDE_LAUNCH_HIGH)
++            jumpV = flat;
++        rideShow(start, 1);
++    }
++}
++
++/* The name of the way of going just changed to: shown where the gear box is in the car (footGear's call, on foot), for a while; a change before
++   that shows the new one's. */
++void movesNameDraw(void)
++{
++    if (!nameShow)
++        return;
++    nameShow--;
++    pfSetFont(0);
++    pfSize(1.0f, 1.0f);
++    pfSetZ(0.149999991f);
++    pfColor(0xFFFFFF00, 0xFFFFFFFF, 0xFFFFFF00, 0xFFFFFFFF);   /* the HUD's own yellow to white */
++    pfTextCenterPut(NAME_X, NAME_Y, gearNames[rideGear]);
++}
++
++/* A deck's lean: its two lean clips are played by the stick, not by time (one to each side, the first frame
++   upright). The clip shown is the side's, its frame how far the stick is off his heading, eased. */
++static void deckLean(int turn)
++{
++    float want = (float)turn / (float)DECK_LEAN_FULL, lean;
++    unsigned int n;
++
++    if (want > 1.0f)
++        want = 1.0f;
++    if (want < -1.0f)
++        want = -1.0f;
++    leanAt += (want - leanAt) * DECK_LEAN_EASE;
++    lean = leanAt < 0.0f ? -leanAt : leanAt;
++    n = leanAt < 0.0f ? MOVE_LEAN_LEFT : MOVE_LEAN_RIGHT;
++    play(n);
++    rideKey = lean * (float)(playing.frames - 3);
++}
++
++/* A frame on foot, in walk()'s place: 0 with no gear on (he walks). On one: the push, the coast, the dash, the brake, the jump,
++   the trick and the slip. */
++static int ride(void);
++int movesRide(void)
++{
++    int r = ride();
++
++    sounds();
++    return r;
++}
++
++static int ride(void)
++{
++    int ground = (jumpY == 0.0f && jumpV == 0.0f), pushing = 0, turn = 0, c, pull, kind, leap = 0;
++    float top, y;
++
++    loadPoll();
++    if ((PAD_PRESSED & BTN_GEAR) && ground && !rideGrab && !rideRoof && !falling && !rideAir && !rideLanding && rideTrick < 0) {
++        /* X, on the ground and not in the middle of a move: round the ways of going, on foot between any two others. Off one, the next
++           one's file starts coming from the disc, so it is there when he puts it on */
++        if (rideGear) {
++            if (rideSurfing)
++                sink();                                 /* (rest() below leaves jumpY alone: footFrame's fall takes him down) */
++            next = rideGear;
++            do {                                        /* the next one with a file: this one again if no other has */
++                next = next + 1 < GEARS ? next + 1 : GEAR_NONE + 1;
++            } while (!gearFiles[next] && next != rideGear);
++            rideGear = GEAR_NONE;
++            soundsOff();
++            loadStart(next);
++        } else {
++            loadStart(next);
++            movesLoadWait();                            /* (asked for again before it had all come) */
++            if (held == next)
++                rideGear = next;
++        }
++        nameShow = NAME_SHOW;
++        rest();
++        leanAt = 0.0f;
++        rideClip = -1;                                  /* (the clip shown was the other way's) */
++        rideShow(rideGear ? MOVE_STAND : -1, 0);
++    }
++    if (!rideGear)
++        return 0;
++    dice = dice * 0x103 + 1;
++    pull = (PAD_R > RIDE_TRIGGER && !trigger);
++    trigger = (PAD_R > RIDE_TRIGGER);
++    carsPushed();
++    if (rideGrab) {
++        if (grabHold(ground))
++            return 1;
++        ground = (jumpY == 0.0f && jumpV == 0.0f);
++    }
++    if (rideRoof && (falling || !roofCarry()))
++        carLeave();                                     /* (the car gone from under him: he is in the air) */
++    if (rideRoof) {
++        ground = 1;
++        if (PAD_PRESSED & BTN_JUMP) {                   /* the jump off it */
++            carLeave();
++            ground = 0;
++            rideAir = 0;
++            leap = 1;
++        }
++    }
++    if (rideWait)
++        rideWait--;
++    if (falling) {
++        if (rideRun(1))
++            falling = 0;                                /* up again */
++        if (jumpY == 0.0f)
++            jumpV = 0.0f;                               /* no jumping from the floor */
++        y = POS[1];
++        footStep(-slide);                               /* the crash's slide back, 0 once it has run down */
++        rideArc(y);
++        rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++        slide = slide > slideOff ? slide - slideOff : 0.0f;
++        return 1;
++    }
++    if (!ground) {
++        if (!rideAir) {                                 /* A, this frame (footFrame): the jump is ours */
++            rideAir = 1;
++            rideLanding = 0;
++            rideTrick = -1;
++            rideHang = RIDE_GRAVITY;
++            if (jumpY == 0.0f || leap)                  /* (not the gear put on in the middle of a jump on foot) */
++                rideJump(rideRise[0] > RIDE_GROUNDED ? rideRise[0] : 0.0f, MOVE_JUMP_START);
++        }
++        jumpV += GRAVITY - rideHang;                    /* footFrame takes GRAVITY off after this */
++        if (rideGear == GEAR_DECK && jumpY > DECK_AIR_TOP && jumpV - GRAVITY > (DECK_AIR_TOP - jumpY) * DECK_AIR_PULL)
++            jumpV = (DECK_AIR_TOP - jumpY) * DECK_AIR_PULL + GRAVITY;    /* the deck is the faster: off a steep street's top
++                                                           the ground falls away under a long jump. Higher than DECK_AIR_TOP he comes down
++                                                           at a share of what he is over it, so he follows the street down */
++    } else if (rideAir) {                               /* down */
++        rideAir = 0;
++        rideLanding = rideGear != GEAR_DECK;                         /* (a deck has no landing of its own: the lean takes him) */
++        rideTrick = -1;
++        rideShow(MOVE_LAND, 1);
++    }
++    if (ground) {                                       /* in the air: no steering, the take-off's speed goes on */
++        pushing = rideStick(&turn);
++        rideBraking = (pushing && rideSpeed > RIDE_REST && (turn > RIDE_BACK || turn < -RIDE_BACK));
++        if (rideBraking) {                              /* no turning until he has stopped */
++            pushing = 0;
++            rideDash = 0;
++            rideSpeed *= RIDE_BRAKE;
++        } else if (pushing)
++            yaw += turn >> ((rideDash ? RIDE_DASH_SHIFT : rideSpeed < RIDE_SLOW ? RIDE_SLOW_SHIFT : RIDE_TURN_SHIFT)
++                            + (rideGear == GEAR_DECK && rideSpeed >= RIDE_SLOW));   /* a deck carves wider */
++        if (pushing && ((PAD_PRESSED & BTN_SPRINT) || pull))
++            rideDash = RIDE_DASH_TIME;
++        top = rideGear == GEAR_DECK ? (rideDash ? DECK_FAST : DECK_SPEED) : rideDash ? RIDE_DASH : RIDE_TOP;
++        if (rideBraking)
++            ;
++        else if (pushing && rideSpeed < top) {
++            rideSpeed += rideDash ? RIDE_DASH_PUSH : rideGear == GEAR_DECK ? DECK_PUSH : RIDE_PUSH;
++            if (rideSpeed > top)
++                rideSpeed = top;
++        } else
++            rideSpeed *= rideGear == GEAR_DECK ? DECK_GLIDE : RIDE_GLIDE;
++        if (!pushing && rideSpeed < RIDE_REST) {
++            rideSpeed = 0.0f;
++            rideBraking = 0;
++        }
++    }
++    if (rideDash)
++        rideDash--;
++    y = POS[1];
++    kind = footKind;
++    footStep(rideSpeed);
++    if (!ground) {
++        rideArc(y);
++        roofCatch();
++    }
++    switch (c = contact(ground)) {                      /* what he ran into: a wall, a car or somebody */
++    case HIT_CRASH:
++    case HIT_SHOVE:
++        if (rideGear == GEAR_DECK) {                    /* on a deck nothing knocks him over: a wall slows him, a shove
++                                                           has moved him, and he rides on */
++            if (c == HIT_CRASH)
++                rideSpeed *= 0.5f;
++            break;
++        }
++        slide = c == HIT_CRASH ? rideSpeed : 0.0f;
++        slideOff = slide / (float)RIDE_SLIDE;
++        rest();
++        falling = 1;
++        rideShow(c == HIT_CRASH ? MOVE_FALL : MOVE_SLIP, 1);
++        return 1;
++    case HIT_STOP:
++        rideSpeed *= 0.5f;
++        break;
++    case HIT_SLIDE:                                     /* along it: the push has moved him */
++        break;
++    case HIT_TURN:
++        break;
++    }
++    if (rideRoof) {
++        rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++        if (!roofStay()) {                              /* off its edge: down, the way he was going */
++            carLeave();
++            ground = 0;
++            rideAir = 1;
++            rideLanding = 0;
++            rideTrick = -1;
++            rideHang = RIDE_GRAVITY;
++            jumpV = 0.0f;
++            rideShow(MOVE_JUMP_DOWN, 1);
++        }
++    } else if (c != HIT_NONE || !ground)
++        rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++    else if (rideGear == GEAR_FEET && grabCatch())      /* (on a deck he holds on to no car) */
++        return 1;
++    else if (edge(y, kind))
++        ground = 0;
++    else {
++        rideRise[1] = rideRise[0];
++        rideRise[0] = POS[1] - y;
++    }
++    if (c == HIT_NONE && ground && !rideRoof && rideSpeed > 0.0f) {   /* the hill under him */
++        rideSpeed += (y - POS[1]) * RIDE_SLOPE;
++        if (rideSpeed < 0.0f)
++            rideSpeed = 0.0f;
++        if (rideSpeed > RIDE_MAX)
++            rideSpeed = RIDE_MAX;
++    }
++    if (rideAir) {
++        if (rideClip == rideTrick) {                    /* the trick, and coming down after it if the ground is further (a hill) */
++            if (rideRun(1)) {
++                rideShow(MOVE_JUMP_DOWN, 1);
++                rideHang = RIDE_DROP;
++            }
++        } else if (rideClip != MOVE_JUMP_START || rideRun(1)) {   /* the take-off, then up and coming down */
++            rideShow(rideTrick < 0 && jumpV > 0.0f ? MOVE_JUMP_UP : MOVE_JUMP_DOWN, 1);
++            runAt(0, rideGear == GEAR_DECK ? DECK_AIR_RATE : 1.0f);
++        }
++        return 1;
++    }
++    if (rideLanding) {
++        if (!rideRun(1))
++            return 1;
++        rideLanding = 0;
++    }
++    if (rideBraking)
++        c = MOVE_BRAKE;
++    else if (pushing)                                   /* the stride for his speed */
++        c = rideSpeed > RIDE_FAST - (rideClip == MOVE_STRIDE_FAST ? RIDE_FAST_BACK : 0.0f) ? MOVE_STRIDE_FAST : MOVE_STRIDE;
++    else
++        c = rideSpeed > 0.0f ? MOVE_COAST : MOVE_STAND;
++    showAt(c, 1, pushing && !rideBraking && (rideClip == MOVE_STRIDE || rideClip == MOVE_STRIDE_FAST));
++    if (rideGear == GEAR_DECK) {                        /* a deck: the brake held on its last frame, else the lean the stick asks */
++        if (c == MOVE_BRAKE)
++            rideRun(1);
++        else {
++            if (blend)
++                blend--;
++            deckLean(pushing ? turn : 0);
++        }
++    } else if (c == MOVE_BRAKE && rideKey >= RIDE_BRAKE_HOLD) {   /* the brake: held with the leg out */
++        if (blend)
++            blend--;
++    } else
++        runAt(0, pushing && rideDash ? RIDE_DASH_RATE : 1.0f);
++    return 1;
++}
++
++/* How far the camera's eye and target go up with him: riding, a share of his height in the jump. The height is over the ground
++   he left, not over what is under him now: over a gap the ground under him is far down, and the camera would go
++   down there with it, off the jump. Lower than where he left (a drop), it is over his own feet. */
++static float camGround = 0.0f;                          /* the ground the camera counts his height from */
++
++float movesCamUp(void)
++{
++    float feet = POS[1] + jumpY, up;
++
++    if (!rideGear)
++        return 0.0f;
++    if (jumpY <= 0.0f || rideRoof || rideGrab)  /* on the ground, or on something that follows it */
++        camGround = POS[1];
++    if (camGround > feet)
++        camGround = feet;
++    if (camGround < POS[1])
++        camGround = POS[1];
++    up = (feet - camGround) * RIDE_CAM_UP;
++    return camGround - POS[1] + (up > RIDE_CAM_TOP ? RIDE_CAM_TOP : up);
++}
++
++/* 1 in a jump, riding: the camera takes no slope from the ground under him then (over a gap it is not his). */
++int movesCamAir(void)
++{
++    return rideGear && jumpY > 0.0f && !rideRoof && !rideGrab;
++}
++
++/* A pose record of a motion (record 0 is never drawn), and vector v of two of them mixed as humanDrawMix mixes them: a + (b - a) w,
++   a bone's vectors back to unit length. */
++static float *record(Motion *m, int frame)
++{
++    return (float *)m->data + 99 * ((unsigned int)frame % (unsigned int)(m->frames - 1) + 1);
++}
++
++static void mix(float *o, float *a, float *b, int v, float w, int unit)
++{
++    static float zero[3] = { 0.0f, 0.0f, 0.0f };
++    float *p = o + 3 * v, l;
++    int i;
++
++    for (i = 0; i < 3; i++)
++        p[i] = a[3 * v + i] + (b[3 * v + i] - a[3 * v + i]) * w;
++    if (unit) {
++        l = vecDistance(p, zero);
++        for (i = 0; i < 3; i++)
++            p[i] = p[i] / l;
++    }
++}
++
++/* The gear on his feet: called beside his draw (the matrix at him, the pose's frames and blend as humanDrawMix got them). Each
++   foot's matrix is rebuilt the way humanDraw builds it (the decomp's docs/engine.md: Skeleton and motions): the root's
++   height, bone 0, the hips (15), then thigh, shin and foot at their bind offsets (left 11, 10, 9; right 14, 13, 12), each rotation
++   from the record. The models are in the foot bone's axes already. */
++static void feetDraw(Motion *ma, int fa, Motion *mb, int fb, float w)
++{
++    static const unsigned char used[] = { 0, 1, 2, 31, 32, 23, 24, 21, 22, 19, 20, 29, 30, 27, 28, 25, 26 };
++    float *a = record(ma, fa), *b = record(mb, fb), r[99], size = ((float *)moves)[3];
++    int i;
++
++    for (i = 0; i < (int)sizeof used; i++)
++        mix(r, a, b, used[i], w, used[i] != 0);
++    mtxPush(0);
++    mtxTranslateXYZ(0.0f, r[1], 0.0f);                  /* in place, as mode 1 draws him */
++    vsklRotate(r + 3, r + 6);                           /* bone 0 */
++    vsklRotate(r + 93, r + 96);                         /* 15, the hips */
++    mtxPush(0);
++    mtxTranslateXYZ(1.1603f, 0.1486f, -1.1764f);
++    vsklRotate(r + 69, r + 72);                         /* 11, the left thigh */
++    mtxTranslateXYZ(4.051f, 0.0f, 0.0f);
++    vsklRotate(r + 63, r + 66);                         /* 10 */
++    mtxTranslateXYZ(4.2466f, 0.0f, 0.0f);
++    vsklRotate(r + 57, r + 60);                         /* 9, the left foot */
++    nlScale(size, size, size);
++    objPut((unsigned char *)model + model[2]);
++    mtxPop(1);
++    mtxTranslateXYZ(1.1603f, 0.1486f, 1.1764f);
++    vsklRotate(r + 87, r + 90);                         /* 14, the right thigh */
++    mtxTranslateXYZ(4.051f, 0.0f, 0.0f);
++    vsklRotate(r + 81, r + 84);                         /* 13 */
++    mtxTranslateXYZ(4.2466f, 0.0f, 0.0f);
++    vsklRotate(r + 75, r + 78);                         /* 12, the right foot */
++    nlScale(size, size, size);
++    objPut((unsigned char *)model + model[1]);
++    mtxPop(1);
++}
++
++/* A bone's turn onto a frame (its three axes, in the root's): the frame's axes become the bone's, a its +x and c its +y in the
++   frame it was (vsklRotate's rule). */
++static void boneTurn(float *f, float *a, float *c)
++{
++    float x[3], y[3];
++    int i;
++
++    for (i = 0; i < 3; i++) {
++        x[i] = a[0] * f[i] + a[1] * f[3 + i] + a[2] * f[6 + i];
++        y[i] = c[0] * f[i] + c[1] * f[3 + i] + c[2] * f[6 + i];
++    }
++    for (i = 0; i < 3; i++) {
++        f[i] = x[i];
++        f[3 + i] = y[i];
++    }
++    nlOuterProduct(f, f + 3, f + 6);
++}
++
++static void boneMove(float *p, float *f, float x, float y, float z)
++{
++    int i;
++
++    for (i = 0; i < 3; i++)
++        p[i] += x * f[i] + y * f[3 + i] + z * f[6 + i];
++}
++
++/* A foot (side -1 the left, 1 the right; its thigh's, shin's and foot's vectors at t, s and e of the record): where its ankle is
++   and which way its sole faces, in the root's axes; the frame is the hips'. The chain is humanDraw's (feetDraw). */
++static void footAt(float *hips, float side, float *t, float *s, float *e, float *at, float *down)
++{
++    float f[9];
++    int i;
++
++    for (i = 0; i < 9; i++)
++        f[i] = hips[i];
++    at[0] = at[1] = at[2] = 0.0f;
++    boneMove(at, f, 1.1603f, 0.1486f, side * 1.1764f);
++    boneTurn(f, t, t + 3);
++    boneMove(at, f, 4.051f, 0.0f, 0.0f);
++    boneTurn(f, s, s + 3);
++    boneMove(at, f, 4.2466f, 0.0f, 0.0f);
++    boneTurn(f, e, e + 3);
++    for (i = 0; i < 3; i++)
++        down[i] = f[i];                                 /* the foot bone's +x: on down the shin */
++}
++
++/* The deck under his feet, laid where they are in each frame (moves made for other legs leave these feet elsewhere than on the source's). Its middle is between his ankles, a sole's height under them;
++   its nose is the way from his right foot to his left (the front one); its deck faces the way his soles do. */
++static void deckDraw(Motion *ma, int fa, Motion *mb, int fb, float w)
++{
++    static const unsigned char used[] = { 0, 1, 2, 31, 32, 23, 24, 21, 22, 19, 20, 29, 30, 27, 28, 25, 26 };
++    float *a = record(ma, fa), *b = record(mb, fb), r[99];
++    float hips[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
++    float left[3], right[3], dl[3], dr[3], nose[3], up[3], lean, deckSize = DECK_LONG / ((float *)moves)[5];
++    int i;
++
++    for (i = 0; i < (int)sizeof used; i++)
++        mix(r, a, b, used[i], w, used[i] != 0);
++    boneTurn(hips, r + 3, r + 6);                       /* bone 0 */
++    boneTurn(hips, r + 93, r + 96);                     /* 15, the hips */
++    footAt(hips, -1.0f, r + 69, r + 63, r + 57, left, dl);
++    footAt(hips, 1.0f, r + 87, r + 81, r + 75, right, dr);
++    for (i = 0; i < 3; i++) {
++        nose[i] = left[i] - right[i];
++        up[i] = -(dl[i] + dr[i]);
++    }
++    if (nose[0] * nose[0] + nose[1] * nose[1] + nose[2] * nose[2] < 0.01f || up[0] * up[0] + up[1] * up[1] + up[2] * up[2] < 0.01f)
++        return;                                         /* (his feet together, or sole to sole: no way to lay it) */
++    nlUnitVector(nose);
++    lean = up[0] * nose[0] + up[1] * nose[1] + up[2] * nose[2];
++    for (i = 0; i < 3; i++)
++        up[i] -= lean * nose[i];                        /* square to the nose */
++    if (up[0] * up[0] + up[1] * up[1] + up[2] * up[2] < 0.01f)
++        return;
++    nlUnitVector(up);
++    mtxPush(0);
++    mtxTranslateXYZ((left[0] + right[0]) * 0.5f - up[0] * DECK_SOLE, r[1] + (left[1] + right[1]) * 0.5f - up[1] * DECK_SOLE,
++                    (left[2] + right[2]) * 0.5f - up[2] * DECK_SOLE);
++    vsklRotate(nose, up);
++    nlScale(deckSize, deckSize, deckSize);
++    mtxTranslateXYZ(0.0f, -DECK_TOP, 0.0f);             /* its deck at his soles */
++    objPut((unsigned char *)model + model[1]);
++    mtxPop(1);
++}
++
++/* For drawDriver's ground pitch: 2 on a deck (deckTilt pitches him), 1 where what he is on is not the
++   ground under him (a car's roof), 0 on the ground. */
++int movesTilt(void)
++{
++    if (rideGear == GEAR_DECK && model)
++        return 2;
++    return rideRoof ? 1 : 0;
++}
++
++/* The driver drawn as the clip shown. 0 when there is none, and while he is busy (diving out of the car, hailing: the ride stops): the caller
++   draws him as the on-foot layer does. */
++int movesDraw(int character, int busy, int walking)
++{
++    int k = (int)rideKey;
++
++    if (busy) {
++        rest();
++        return 0;
++    }
++    if (rideClip < 0 || (!rideGear && walking))
++        return 0;
++    if (rideGear == GEAR_FEET && model)
++        mtxTranslateXYZ(0.0f, ((float *)moves)[4], 0.0f);   /* as much higher as the gear is under his feet */
++    if (rideGear == GEAR_DECK && model)
++        mtxTranslateXYZ(0.0f, (DECK_TOP + ((float *)moves)[6]) * DECK_LONG / ((float *)moves)[5], 0.0f);
++    mtxRotY(RIDE_TURN);
++    if (rideGear == GEAR_DECK && model)
++        deckTilt();
++    if (blend) {
++        humanDrawMix(&from, fromKey, &playing, k, 1.0f - (float)blend / (float)RIDE_BLEND, character, 1);
++        if (rideGear == GEAR_FEET && model)
++            feetDraw(&from, fromKey, &playing, k, 1.0f - (float)blend / (float)RIDE_BLEND);
++        if (rideGear == GEAR_DECK && model)
++            deckDraw(&from, fromKey, &playing, k, 1.0f - (float)blend / (float)RIDE_BLEND);
++    } else {
++        humanDrawMix(&playing, k, &playing, k + 1, rideKey - (float)k, character, 1);
++        if (rideGear == GEAR_FEET && model)
++            feetDraw(&playing, k, &playing, k + 1, rideKey - (float)k);
++        if (rideGear == GEAR_DECK && model)
++            deckDraw(&playing, k, &playing, k + 1, rideKey - (float)k);
++    }
++    return 1;
++}
+diff --git a/src/mod_moves.h b/src/mod_moves.h
+new file mode 100644
+index 0000000..25ffacd
+--- /dev/null
++++ b/src/mod_moves.h
+@@ -0,0 +1,44 @@
++/* moves layer: what the ride shares (mod_moves.c). */
++#ifndef MOVES_H
++#define MOVES_H
++
++#include "mod_foot.h"
++#include "mod_moves_config.h"
++
++/* For the on-foot files. */
++int movesGear(void);                                    /* the way of going: GEAR_NONE on foot */
++void movesRunStart(void);
++void movesOff(void);                                    /* into the car without them */
++void movesKeepIn(void);
++int movesHail(void);
++int movesRide(void);                                    /* a frame, in walk()'s place; 0: he walks */
++int movesDraw(int character, int busy, int walking);    /* 1: he is drawn */
++int movesTilt(void);
++float movesCamUp(void);
++int movesCamAir(void);
++void movesNameDraw(void);
++void movesCars(void);
++int movesOnCars(void);
++float *movesGround(float *p);
++int movesSurf(float *ground, float *at);
++extern float rideShift[2];                              /* he is drawn this far (x, z) from where he is */
++int footStep(float ahead);                              /* mod_foot_walk.c: a step along his facing; 1: he ran into something */
++extern float footPush[2];                               /* and how far walls, cars and people moved him in it (x, z) */
++extern int footKind;                                    /* and the kind of the ground it put him on */
++extern int carsByGame;                                  /* mod_foot_cars.c */
++
++void movesLoadWait(void);                               /* before any read of the game's */
++
++extern int rideSounds[RIDE_SOUNDS];
++
++/* The ride's state and its parts, for a layer that adds moves. */
++extern int rideGear, rideClip, rideAir, rideLanding, rideTrick, rideDash, rideBraking, rideWait;
++extern float rideSpeed, rideHang, rideRise[2];
++void rideShow(int c, int ease);
++int rideRun(int once);
++int rideStick(int *to);
++void rideArc(float y);
++void rideJump(float up, int start);
++void rideSound(int which);
++
++#endif
+diff --git a/src/mod_moves_config.h b/src/mod_moves_config.h
+new file mode 100644
+index 0000000..10ba8b8
+--- /dev/null
++++ b/src/mod_moves_config.h
+@@ -0,0 +1,145 @@
++/* moves layer: its settings, and the numbers of its clips. Speeds are ground covered a frame, in the game's units (about 10 cm). */
++#ifndef MOVES_CONFIG_H
++#define MOVES_CONFIG_H
++
++/* The ways of going, in the order X goes round them (on foot between any two others): its name, shown for a while after a change, and its
++   file on the disc (pack_moves.py): its clips and its model. A gear on the feet is a model on each foot bone, and he strides; a deck is
++   one model under both feet, and he leans. A new file's name sorts after SPRCSPA.BIN: the first sector of the disc's root directory is full.
++   0: the gear has no file, and X passes over it. A name is set only for a file that is on the disc: the game counts each failed open as a
++   disc error, and shows its disc message from the third. */
++enum { GEAR_NONE, GEAR_FEET, GEAR_DECK, GEARS };
++#define GEAR_NAMES      { "ON FOOT", "SKATES", "BOARD" }
++#define GEAR_FILES      { 0, 0, 0 }
++#define GEAR_FIRST      GEAR_FEET                       /* the one X puts on first */
++
++/* The clips, by their number in a gear's file. One a file does not have (no frames) is shown as MOVE_STAND. */
++enum {
++    MOVE_STAND, MOVE_STRIDE, MOVE_STRIDE_FAST, MOVE_COAST, MOVE_BRAKE,
++    MOVE_JUMP_START, MOVE_JUMP_UP, MOVE_JUMP_DOWN, MOVE_LAND,
++    MOVE_TRICK_A, MOVE_TRICK_B,                         /* a jump at speed is one of these */
++    MOVE_SLIP, MOVE_FALL,                               /* a car has driven into him; he has run into something */
++    MOVE_CAR_GRAB,                                      /* holding on to a car's back */
++    MOVE_LEAN_LEFT, MOVE_LEAN_RIGHT,                    /* a deck's: played by the stick, the first frame upright */
++    MOVES_COUNT
++};
++
++/* The sounds, as Sound_Request's numbers: 0 is none. A held one has its stop. */
++enum { RIDE_SOUND_STRIDE, RIDE_SOUND_BRAKE, RIDE_SOUND_LAND, RIDE_SOUND_ROLL, RIDE_SOUND_ROLL_STOP,
++    RIDE_SOUNDS };
++#define RIDE_SOUND_NUMBERS { 0 }
++#define RIDE_SOUND_CHANNEL 1                            /* Sound_Request's queue */
++
++/* Controls (PAD_* in mod_pad.h). The jump is BTN_JUMP and the dash BTN_SPRINT or the right trigger (mod_foot_config.h). */
++#define BTN_GEAR        PAD_X                           /* round the ways of going; the hail is the d-pad's up */
++#define RIDE_STICK_UP   24                              /* the stick up past this (of 128) sets the d-pad's up bit too: no hail then */
++#define RIDE_TRIGGER    0x40                            /* the right trigger pulled this far (0..255): the dash */
++#define NAME_SHOW       180                             /* frames a way of going's name stays on the screen after a change */
++#define NAME_X          560                             /* where: the gear box's place, which is empty on foot */
++#define NAME_Y          425
++
++#define RIDE_RATE       0.6f                            /* clip frames a game frame (60 a second): 0.6 plays a clip made for 30 frames a
++                                                           second at 1.2 */
++#define RIDE_TURN       0x4000                          /* the clips face -z (fitted to the standing pose: right +x, back +z), the
++                                                           walk -x: a quarter turn */
++#define RIDE_BLEND      8                               /* frames a clip takes to ease in from the one before */
++
++/* The sea: the ground under it is the seabed (kind 14: what Exec_SeaFog turns the underwater fog on over), and the beach and the
++   shallows (kinds 5 and 11) where they run on under the surface. On the deck he rides its surface; on foot and on the others he goes on
++   the bottom, as the taxi does. */
++#define SEA_BED         14
++#define SEA_SAND        5
++#define SEA_SHALLOW     11
++#define SURF_CATCH      1.0f                            /* his feet no further than this under the surface: the deck rides it;
++                                                           deeper, he is under water already and stays on the bottom */
++
++/* The ride. Speeds are ground covered per frame: the walk's is 1.0, the run's 2.65. */
++#define RIDE_TOP        2.6f                            /* pushing gets him to this */
++#define RIDE_PUSH       0.05f                           /* gained per frame pushing */
++#define RIDE_DASH       4.0f                            /* the dash's top */
++#define RIDE_DASH_PUSH  0.2f
++#define RIDE_DASH_TIME  90                              /* frames a dash lasts */
++#define RIDE_GLIDE      0.993f                          /* share of the speed kept each frame not pushing */
++#define RIDE_REST       0.15f                           /* slower than this, not pushing: he stands */
++#define RIDE_SLOPE      0.05f                           /* speed gained per unit of height lost */
++#define RIDE_MAX        5.0f                            /* downhill, at most */
++/* What he ran into. By his speed and the angle he meets it at: at or below 2.778 he stops
++   against it; under 45 degrees to it he slides along; under 60 he is turned along it; steeper he crashes (MOVE_FALL), his speed
++   turned back and run down over RIDE_SLIDE frames. A car that drives into him is the shove (MOVE_SLIP). */
++enum { HIT_NONE, HIT_STOP, HIT_SLIDE, HIT_TURN, HIT_CRASH, HIT_SHOVE };
++#define RIDE_CRASH      2.778f                          /* faster than this into something: a crash */
++#define RIDE_SLIDE_SIN  0.7071f                         /* the sine of 45 degrees */
++#define RIDE_TURN_SIN   0.8660f                         /* and of 60 */
++#define RIDE_SLIDE      25                              /* the frames the crash's slide back lasts */
++#define RIDE_SHOVE      1.0f                            /* a car moved him this much further than his own step: it drove into him */
++#define RIDE_FAST       2.222f                          /* pushing faster than this: the fast stride */
++#define RIDE_FAST_BACK  0.2f                            /* and back to the easy one this much below it */
++#define RIDE_TRICK      3.333f                          /* a jump taken faster than this is a trick */
++#define RIDE_TRICK_HIGH 7.0f                            /* a trick's jump peaks here: low, so the camera keeps him in view, and
++                                                           slow, since it lasts as long as the clip */
++#define RIDE_TURN_SHIFT 3                               /* each frame he turns 1/2^n of the way to the stick */
++#define RIDE_DASH_SHIFT 4                               /* a dash turns wide */
++#define RIDE_SLOW_SHIFT 2                               /* and from a stand, tight */
++#define RIDE_SLOW       1.0f                            /* (slower than this) */
++#define RIDE_BACK       0x5000                          /* the stick further than this from his way (0x10000 a turn): the brake */
++#define RIDE_BRAKE      0.93f                           /* share of the speed kept each frame braking */
++#define RIDE_BRAKE_HOLD 12.0f                           /* the brake clip's frame held while he brakes: the leg out */
++#define RIDE_DASH_RATE  1.3f                            /* the stride this much faster in a dash */
++#define RIDE_JUMP_COLD  1.3f                            /* the jump from the ground, at any speed below a trick's: onto a car's
++                                                           roof from a stand (peak 14; a cab is 11 high) */
++#define RIDE_GRAVITY    0.06f                           /* he hangs in the air longer than on foot (GRAVITY) */
++#define RIDE_EDGE       2.0f                            /* the ground this far under where his last steps were taking him has
++                                                           fallen away: he is in the air (a ledge, a ramp's end, a hill's crest) */
++#define RIDE_LAUNCH     2.222f                          /* the slope launch: off the end of a slope faster than this... */
++#define RIDE_LAUNCH_SLOPE 0.15f                         /* ...and steeper than this (rise per unit ahead), he takes off with a trick */
++#define RIDE_LAUNCH_HIGH 12.0f                          /* the highest a jump peaks above the take-off, whatever the slope gave it */
++#define RIDE_RAMP       12                              /* the ground kind of the ramp trucks: off one
++                                                           faster than RIDE_SLOW is a launch too, though its
++                                                           last stretch is flat */
++#define RIDE_GROUNDED   -100.0f                         /* rideRise before his steps on the ground are known: it launches nobody */
++#define RIDE_DROP       0.15f                           /* the gravity once a trick is over and the ground is still below (a
++                                                           hill): the trick's own would leave him floating down */
++/* A step (footStep). */
++#define WALL_LIFT       6.0f                            /* his middle above his feet: RIDE_BALL */
++#define SNAP_REACH      20.0f                           /* Psg_SetPosPtr: no snap to ground this far from the height given */
++#define SWEEP_STEEP     1.2f                            /* the rise a unit of step may have and be a road (50 degrees) */
++#define SWEEP_BALL      3.0f                            /* the swept point's radius */
++/* The fare with him. */
++#define FARE_RIDE_BEHIND 22.0f                          /* riding, it runs this far behind him (on foot: FARE_BEHIND) */
++#define FARE_STILL      0.05f                           /* moving less than this a frame, it stands */
++
++#define RIDE_WAIT       20                              /* frames off a car he held before the next one takes him */
++#define RIDE_CAM_UP     0.85f                           /* the camera rises this share of his height in a jump */
++#define RIDE_CAM_TOP    25.0f                           /* and no further than this: from higher the city's gaps show */
++/* The cars. A car is its box (ColliObjBoxSimpleTbl: half-width, height, front, back) at its place and heading. Coming down on one,
++   its top is ground and he is carried with it; reaching its back slowly he holds on to it and is towed (MOVE_CAR_GRAB)
++   until the stick points away or he jumps. Into any other side at speed is the crash. */
++#define RIDE_ROOF_UNDER 2.0f                            /* his feet up to this far under a roof as he comes down: on it */
++#define RIDE_ROOF_LIFT  3.0f                            /* on a roof his sphere is this much higher: clear of the car under him */
++#define RIDE_GRAB_NEAR  6.0f                            /* this far behind a car's back beyond his sphere: in reach of it */
++#define RIDE_GRAB_HOLD  3.0f                            /* held this far beyond his sphere: the pose's hands are 8.6 ahead of
++                                                           his middle and its head 7.1, so under 2.6 the hands are inside the car */
++#define RIDE_GRAB_SLOW  RIDE_CRASH                      /* closing on it no faster than this: the grab, not the crash */
++#define RIDE_GRAB_WAY   0.7071f                         /* his heading within 45 degrees of the car's */
++#define RIDE_CAR_JUMP   20.0f                           /* a car this far from where it was a frame ago is another car in the same
++                                                           record (the game reuses them): not one to be carried or towed by */
++#define RIDE_GRAB_AWAY  0x2000                          /* the stick further than this from the car's way: he lets go */
++
++#define RIDE_TOWED_MAX  7.0f                            /* a car's speed is his no further than this */
++
++/* A deck. */
++#define DECK_LONG       18.0f                           /* its length: about his own height */
++#define DECK_TOP        0.3f                            /* its top over its own origin, where his soles are */
++#define DECK_AIR_TOP    60.0f                           /* in the air he gets at most about this far over the ground (two floors) */
++#define DECK_AIR_PULL   0.2f                            /* and comes down by this share of what he is over it, a frame */
++#define DECK_AIR_RATE   0.3f                            /* the clip for the air may be a quick flutter: slowed to a sway */
++#define DECK_TILT_EASE  0.2f                            /* share of the way to the ground's slope a frame */
++#define DECK_TILT_MOST  0x2000                          /* no steeper than 45 degrees */
++#define DECK_SOLE       1.25f                           /* his ankle over his sole (the standing pose's ankle height) */
++#define DECK_SPEED      3.0f                            /* its speeds, as RIDE_TOP and RIDE_DASH */
++#define DECK_FAST       5.0f
++#define DECK_PUSH       0.03f                           /* it gathers speed slower than a stride does */
++#define DECK_GLIDE      0.997f                          /* and keeps it longer */
++#define DECK_LEAN_FULL  0x2000                          /* the stick this far off his heading: the lean's last frame */
++#define DECK_LEAN_EASE  0.15f                           /* the share of the way to the stick's lean a frame takes */
++
++#endif

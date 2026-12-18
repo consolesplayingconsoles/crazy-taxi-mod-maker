@@ -1,0 +1,103 @@
+diff --git a/src/game_p.c b/src/game_p.c
+index 47d4c1d..2ea005f 100644
+--- a/src/game_p.c
++++ b/src/game_p.c
+@@ -2144,6 +2144,7 @@ void menuSetMode(void)
+     } else {
+         *(int *)0x0C1EE20C = *(int *)0x0C1EE210;
+     }
++    { void newModePick(void); newModePick(); }      /* new-mode layer */
+     req_load();
+     SetScreen(0);
+     End_Adv_Title_LOGO();
+diff --git a/src/mod_menus.c b/src/mod_menus.c
+index a144622..dcc37e6 100644
+--- a/src/mod_menus.c
++++ b/src/mod_menus.c
+@@ -48,6 +48,7 @@ unsigned int menusTopBuild(void)
+ {
+     int i, n = 0;
+ 
++    { void newModeItem(void); newModeItem(); }          /* new-mode layer: its item in the table */
+     for (i = 0; i < menuTopCount; i++)
+         if (menuTop[i].number + 1 > n)
+             n = menuTop[i].number + 1;
+diff --git a/src/mod_newmode.c b/src/mod_newmode.c
+new file mode 100644
+index 0000000..091e25d
+--- /dev/null
++++ b/src/mod_newmode.c
+@@ -0,0 +1,55 @@
++/* new-mode layer: a mode of the mod's own. Its item in the top menu opens the rules screen, as ARCADE and ORIGINAL do, and starts a run
++   of one of them: its city, its tables, its loading. newMode() tells the mod's code that the run is its own. */
++#include "mod_menus.h"
++#include "mod_newmode.h"
++
++#define MAIN_MODE       (*(int *)0x0C1EE234)
++#define SUB_MODE        (*(int *)0x0C1EE238)
++#define COURSE_MODE     (*(int *)0x0C1EE20C)
++#define GAME_NO         (*(int *)0x0C1EE210)
++#define MINIGAME_NO     (*(int *)0x0C1EE214)
++
++#define RULES_MOST      8                               /* items a rules screen can have */
++
++static int picked;
++static unsigned int rulesNode[2 + 2 * RULES_MOST];      /* handler, item count, then (child, item function) per item */
++
++int newMode(void)
++{
++    return picked && MAIN_MODE == 1;
++}
++
++/* menusTopBuild, before it reads menuTop: the item, once. It opens the same rules screen as ARCADE's, from a node of its own. */
++void newModeItem(void)
++{
++    unsigned int *rules = 0;
++    int i, k;
++
++    if (rulesNode[1])
++        return;
++    for (i = 0; i < menuTopCount; i++)
++        if (menuTop[i].number == 0)
++            rules = (unsigned int *)menuTop[i].child;
++    if (!rules || rules[1] > RULES_MOST)
++        return;
++    for (k = 0; k < 2 + 2 * (int)rules[1]; k++)
++        rulesNode[k] = rules[k];
++    for (i = 0; i < menuTopCount; i++)
++        if (menuTop[i].number == NEW_MODE_PLACE) {
++            menusLabel(&menuTop[i].label, menuTop[i].label.x, menuTop[i].label.y, NEW_MODE_TEXT);
++            menuTop[i].number = NEW_MODE;
++            menuTop[i].child = (unsigned int)rulesNode;
++        }
++}
++
++/* menuSetMode, once it has set the mode of the item chosen and before the load is asked for. */
++void newModePick(void)
++{
++    picked = MENU_CURSOR(0) == NEW_MODE;
++    if (!picked)
++        return;
++    SUB_MODE = 4;
++    GAME_NO = NEW_MODE_CITY;
++    MINIGAME_NO = 0;
++    COURSE_MODE = NEW_MODE_CITY;
++}
+diff --git a/src/mod_newmode.h b/src/mod_newmode.h
+new file mode 100644
+index 0000000..144e415
+--- /dev/null
++++ b/src/mod_newmode.h
+@@ -0,0 +1,12 @@
++/* new-mode layer: a mode of the mod's own in the top menu (mod_newmode.c). */
++#ifndef NEWMODE_H
++#define NEWMODE_H
++
++#define NEW_MODE        7                               /* its item's number in menuTop (the game's are 0 to 6) */
++#define NEW_MODE_TEXT   "NEW MODE"                      /* its text */
++#define NEW_MODE_PLACE  2                               /* the number of the game's item it takes the place of: 2 CRAZY BOX */
++#define NEW_MODE_CITY   0                               /* the game's mode it runs on: 0 Arcade, 1 Original */
++
++int newMode(void);                                      /* 1 in a run of the mod's mode: what the mod changes asks this */
++
++#endif

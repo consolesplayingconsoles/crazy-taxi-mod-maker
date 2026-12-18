@@ -1,0 +1,57 @@
+diff --git a/mod-sources.txt b/mod-sources.txt
+new file mode 100644
+--- /dev/null
++++ b/mod-sources.txt
+@@ -0,0 +1,4 @@
++# The mod's own files, built into the game block with the C (tools/8-build/cbuild.py, mod_sources): one src/ pattern a line.
++# Every file under src/ named mod_*.c or mod_*.h is one; name a layer's or a mod's files so, or add a line for others.
++mod_*.c
++mod_*.h
+diff --git a/tools/8-build/cbuild.py b/tools/8-build/cbuild.py
+--- a/tools/8-build/cbuild.py
++++ b/tools/8-build/cbuild.py
+@@ -329,7 +329,7 @@
+     if FILL1 < G0:                # between the fill block and the game code (an entry stub): as words, where it was
+         open(asm + '/boot_stub.src', 'w').write(words_piece('fillEndStub', FILL1, G0, entry, section='PS'))
+     nrep = 0
+-    for f in glob.glob(OUT + '/src/*.c'):
++    for f in glob.glob(OUT + '/src/*.c') + glob.glob(OUT + '/src/**/*.h', recursive=True):   # headers: a mod's (mod_sources)
+         t = open(f, errors='replace').read()
+         used, funcs = [], set()
+ 
+@@ -432,6 +432,24 @@
+     return {l.split('#')[0].strip() for l in open('strip-functions.txt') if l.split('#')[0].strip()}
+ 
+ 
++def mod_sources():
++    """New code that is no game function (a mod's own files): mod-sources.txt in the repo, one src/ pattern per line (# comments).
++    Each match is copied into build/cbuild/src/ whole, its comments blanked (their addresses are prose, not code; the line numbers
++    stay), so it is compiled and placed like the game's files and its numbers are rewritten like theirs, headers included."""
++    if not os.path.exists('mod-sources.txt'):
++        return []
++    out = []
++    for pat in [l.split('#')[0].strip() for l in open('mod-sources.txt')]:
++        for p in sorted(glob.glob('src/' + pat)) if pat else []:
++            dst = '%s/%s' % (OUT, p)
++            os.makedirs(os.path.dirname(dst), exist_ok=True)
++            t = open(p, errors='replace').read()
++            t = re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), t, flags=re.S)
++            open(dst, 'w').write(t)
++            out.append(p)
++    return out
++
++
+ def prep_sources():
+     for f in ('units.json', 'near.json'):
+         if os.path.exists('%s/%s' % (OUT, f)):
+@@ -470,7 +488,10 @@
+                         t = t[:t.index('{', b[0])] + '{\n}\n' + t[b[1]:]
+                         stubbed += 1
+         open('%s/src/%s.c' % (OUT, stem), 'w').write(t)
++    mods = mod_sources()
+     print('%d files; %d game functions kept, %d other definitions stripped' % (len(stems), kept, stripped))
++    if mods:
++        print('mod-sources.txt: %d files of new code' % len(mods))
+     if stub:
+         print('strip-functions.txt: %d of %d functions built as empty stubs (a test build, not the game)' % (stubbed, len(stub)))
+     return gs

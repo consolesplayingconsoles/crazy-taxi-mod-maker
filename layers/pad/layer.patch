@@ -1,0 +1,95 @@
+diff --git a/src/gen_wl.c b/src/gen_wl.c
+index ca47561..617b79b 100644
+--- a/src/gen_wl.c
++++ b/src/gen_wl.c
+@@ -75,6 +75,7 @@ void MainLoop(int a4, float f4, float f5, float f6)
+     goto L_C02AA24;
+     L_C02AA24:;
+     getSwitch();
++    { void padFrame(void); padFrame(); }                /* pad layer: the triggers as buttons */
+     nlObjPutSetFadeColor(F15, F15, F15);
+     CheckSoftReset();
+     CheckDrive();
+diff --git a/src/mod_pad.c b/src/mod_pad.c
+new file mode 100644
+index 0000000..61ac5c1
+--- /dev/null
++++ b/src/mod_pad.c
+@@ -0,0 +1,25 @@
++/* pad layer: the triggers' "pressed this frame", which the game's record does not have, and the car's steering let go. */
++#include "mod_pad.h"
++
++int padRPressed, padLPressed;
++
++/* MainLoop, after getSwitch: every frame, in every mode. */
++void padFrame(void)
++{
++    static int wasR, wasL;
++
++    padRPressed = PAD_R_HELD && !wasR;
++    padLPressed = PAD_L_HELD && !wasL;
++    wasR = PAD_R_HELD;
++    wasL = PAD_L_HELD;
++}
++
++/* The d-pad's left and right steer the car; where a mod uses them for something else, this, before the car runs, lets the steering go:
++   the floats the taxi reads, the stick's x (the driver's animation reads it) and the steering byte. */
++void padNoSteer(void)
++{
++    STR_ADC = 0.0f;
++    STR_AD = 0.0f;
++    PAD_STICK_X = 0x8000;
++    PAD_STICK_XB = 0x80;
++}
+diff --git a/src/mod_pad.h b/src/mod_pad.h
+new file mode 100644
+index 0000000..125311f
+--- /dev/null
++++ b/src/mod_pad.h
+@@ -0,0 +1,46 @@
++/* pad layer: player 1's pad, as the game reads it once a frame (TaxiSW, 0C1EE24C, filled by getSwitch), by name. */
++#ifndef PAD_H
++#define PAD_H
++
++/* Buttons: a word of bits. */
++#define PAD_HELD        (*(unsigned int *)0x0C1EE24C)               /* held */
++#define PAD_PRESSED     (*(unsigned int *)(0x0C1EE24C + 0x04))      /* pressed this frame */
++#define PAD_RELEASED    (*(unsigned int *)(0x0C1EE24C + 0x08))      /* released this frame */
++#define PAD_A           0x0004
++#define PAD_B           0x0002
++#define PAD_X           0x0400
++#define PAD_Y           0x0200
++#define PAD_START       0x0008
++#define PAD_UP          0x0010                                      /* the d-pad; the stick sets these bits too */
++#define PAD_DOWN        0x0020
++#define PAD_LEFT        0x0040
++#define PAD_RIGHT       0x0080
++
++/* The stick: (value + 128) * 256, up below 128; PAD_SX and PAD_SY are -128 to 127, left and up negative. */
++#define PAD_STICK_X     (*(unsigned short *)0x0C1EE25C)
++#define PAD_STICK_Y     (*(unsigned short *)0x0C1EE262)
++#define PAD_SX          ((PAD_STICK_X >> 8) - 128)
++#define PAD_SY          ((PAD_STICK_Y >> 8) - 128)
++#define STICK_DEAD      16                                          /* travel ignored around the centre */
++
++/* The triggers: 0 to 255; past half they count as buttons. */
++#define PAD_R           (*(unsigned char *)0x0C1EE265)
++#define PAD_L           (*(unsigned char *)0x0C1EE266)
++#define PAD_TRIGGER_AT  128
++#define PAD_R_HELD      (PAD_R > PAD_TRIGGER_AT)
++#define PAD_L_HELD      (PAD_L > PAD_TRIGGER_AT)
++extern int padRPressed, padLPressed;                                /* 1 in the frame the trigger goes past half (mod_pad.c) */
++
++/* What the car is driven by. */
++#define PAD_CAR_FLAGS   ((unsigned char *)0x0C1EE267)               /* two bytes: the gears' buttons, as exec_CarMain reads them */
++#define PAD_HORN        (*(unsigned char *)0x0C1EE26E)              /* the horn's button (Y), pressed this frame */
++#define PAD_STICK_XB    (*(unsigned char *)0x0C1EE264)              /* the steering byte: x + 128, eased */
++#define STR_ADC         (*(float *)0x0C1EE2F4)                      /* the taxi's steering, -1 to 1 */
++#define STR_AD          (*(float *)0x0C1EE2E8)                      /* the same before clamping */
++#define ACC_ADC         (*(float *)0x0C1EE2F8)                      /* accelerator, 0 to 1 */
++#define BRK_ADC         (*(float *)0x0C1EE2FC)                      /* brake, 0 to 1 */
++
++void padFrame(void);
++void padNoSteer(void);
++
++#endif

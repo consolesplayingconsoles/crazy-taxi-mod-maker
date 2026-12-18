@@ -1,0 +1,573 @@
+diff --git a/src/mod_ledges.c b/src/mod_ledges.c
+new file mode 100644
+index 0000000..bd0a3e5
+--- /dev/null
++++ b/src/mod_ledges.c
+@@ -0,0 +1,312 @@
++/* ledges layer: the grind, another move for the ride (mod_moves.c, moves layer). */
++#include "mod_moves.h"
++#include "mod_heap.h"
++
++int ADXF_Open(char *name, void *attribute);             /* the stream library gdc_FileLoad reads with: a handle, 0 when it will not open */
++int ADXF_GetFsizeSct(int file);                         /* its size in 2048-byte sectors */
++int ADXF_Close(int file);
++int gdc_FileLoad(void *where, char *name, int size);    /* size 0: the whole file */
++
++#define GAME_NO         (*(int *)0x0C1EE210)            /* the city: 0 Arcade, 1 Original, 2 the Crazy Box */
++#define WALL_GRID       ((int *)0x0C27045C)             /* CheckColliWall's grid: x0, z0, -, -, columns, -, cells, the cell size */
++#define WALL_CELLS      (*(int ***)0x0C270458)          /* a cell: a halfword count of walls, one of poles, then the walls' pointers */
++#define RAIL_MAGIC      0x4C494152
++
++static char *railFiles[3] = RAIL_FILES;
++static unsigned int *rails = 0;                         /* the city's: "RAIL", the count, the lowest wall address, the free rails' count;
++                                                           then 8 bytes a rail: (address - lowest) / 4, the top at the wall's end
++                                                           point and at its other end (over its bottom, * 16), its distance from the
++                                                           wall's line (* 256) */
++static void *room = 0;                                  /* the memory they are in */
++static int mode = -1;                                   /* the city they are of, -1 none */
++float *rail = 0;                                        /* the wall of the rail he grinds, 0 when he does not */
++static float railAt = 0.0f;                             /* how far along it he is, from its end point */
++static float railWay = 1.0f;                            /* 1 away from the end point, -1 towards it */
++static float railTop[2];                                /* its top at the end point and at the other end */
++static float railOff = 0.0f;                            /* its fence's distance from the wall's line */
++static int soundGrind = 0;                              /* he was on one last frame */
++
++/* Off it (rest). */
++void ledgesOff(void)
++{
++    if (soundGrind)
++        rideSound(RIDE_SOUND_GRIND_STOP);
++    soundGrind = 0;
++    rail = 0;
++}
++
++/* At a run's start: the city's rails, when they are another's. */
++void ledgesRunStart(void)
++{
++    int file, tries, size;
++
++    if (mode == GAME_NO)
++        return;
++    modFree(room);
++    room = 0;
++    rails = 0;
++    mode = GAME_NO;
++    if (!railFiles[mode])
++        return;
++    movesLoadWait();
++    file = 0;
++    for (tries = 0; tries < 120 && !file; tries++)
++        file = ADXF_Open(railFiles[mode], 0);
++    if (!file)
++        return;
++    size = ADXF_GetFsizeSct(file) * 2048;
++    ADXF_Close(file);
++    room = modAlloc(size + 32);
++    if (!room)                                          /* bigger than what the heap has left */
++        return;
++    rails = (unsigned int *)(((unsigned int)room + 31) & ~31);
++    if (!gdc_FileLoad(rails, railFiles[mode], 0) || rails[0] != RAIL_MAGIC)
++        rails = 0;
++}
++
++/* Every frame of the ride, after it: what he does now against what he did a frame ago. */
++void ledgesSounds(void)
++{
++    if ((rail != 0) != soundGrind) {
++        if (rail)
++            rideSound(RIDE_SOUND_GRIND_START);
++        rideSound(rail ? RIDE_SOUND_GRIND : RIDE_SOUND_GRIND_STOP);
++    }
++    soundGrind = rail != 0;
++}
++
++/* The walls of the wall grid's cell a point is in (CheckColliWall's own look-up): their pointers, and how many. */
++static float **wallsAt(float x, float z, int *count)
++{
++    int *g = WALL_GRID, cx, cz, i;
++    float size = *(float *)(g + 7);
++    int *cell;
++
++    cx = (int)(x / size);
++    if ((float)cx * size > x)
++        cx--;
++    cz = (int)(z / size);
++    if ((float)cz * size > z)
++        cz--;
++    i = (cz - g[1]) * g[4] + (cx - g[0]);
++    *count = 0;
++    if (i < 0 || i >= g[6] || !(cell = (int *)WALL_CELLS[i]))
++        return 0;
++    *count = *(short *)cell;
++    return (float **)(cell + 1);
++}
++
++/* The free rails: railings that stand clear of any wall. The file has each as a wall record of its own (the 8 floats the game's are)
++   with its entry after it, 40 bytes, after the walls' entries; they are no walls to the game, only rails here. */
++static int freeRails(void)
++{
++    return rails && mode == GAME_NO ? (int)rails[3] : 0;
++}
++
++static float *freeRail(int i)
++{
++    return (float *)((unsigned char *)rails + 16 + 8 * rails[1] + 40 * i);
++}
++
++static int isFree(float *w)
++{
++    return freeRails() && w >= freeRail(0) && w < freeRail(rails[3]);
++}
++
++/* The rail a wall is: its entry in the file, 0 when it is none. */
++static short *railOf(float *w)
++{
++    unsigned short *e;
++    unsigned int want, lo = 0, hi, mid;
++
++    if (isFree(w))
++        return (short *)(w + 8);
++    if (!rails || mode != GAME_NO || (unsigned int)w < rails[2])
++        return 0;
++    want = ((unsigned int)w - rails[2]) >> 2;
++    hi = rails[1];
++    e = (unsigned short *)(rails + 4);
++    while (lo < hi) {
++        mid = (lo + hi) >> 1;
++        if (e[mid * 4] < want)
++            lo = mid + 1;
++        else
++            hi = mid;
++    }
++    return lo < rails[1] && e[lo * 4] == want ? (short *)(e + lo * 4) : 0;
++}
++
++static void railSet(float *w, short *r, float at, float way)
++{
++    rail = w;
++    railAt = at;
++    railWay = way;
++    railTop[0] = w[6] + (float)r[1] / 16.0f;            /* (the file has them over the wall's bottom) */
++    railTop[1] = w[6] + (float)r[2] / 16.0f;
++    railOff = (float)r[3] / 256.0f;
++}
++
++/* His heading's share along a wall (it runs from its end point along (-b, a)): 1 the wall's way, -1 against it. */
++static float along(float *w)
++{
++    float f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f };
++
++    fromCar(o, yaw, l, f);
++    return f[2] * w[0] - f[0] * w[1];
++}
++
++/* In the air: a rail under him takes him (1). Under him: he is inside its wall's line and near it, between its ends, his feet about
++   its top. He goes the way he was going, at his speed's share along it. */
++int railCatch(void)
++{
++    float **list, *w, feet = POS[1] + jumpY, dist, at, top, share, f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f };
++    short *r;
++    int n, i, all;
++    float side;
++
++    if (!rails || rideWait)
++        return 0;
++    list = wallsAt(POS[0], POS[2], &n);
++    all = n + freeRails();
++    for (i = 0; i < all; i++) {                         /* his cell's walls, then the free rails */
++        w = i < n ? list[i] : freeRail(i - n);
++        if (!(r = railOf(w)))
++            continue;
++        dist = w[0] * POS[0] + w[1] * POS[2] + w[4];
++        at = (POS[2] - w[3]) * w[0] - (POS[0] - w[2]) * w[1];
++        side = 1.0f;
++        if (i >= n && dist < 0.0f) {                    /* a free rail is come to from either side */
++            dist = -dist;
++            side = -1.0f;
++        }
++        if (dist < 0.0f || dist > BODY + RIDE_RAIL_NEAR || at < 0.0f || at > w[7])
++            continue;
++        top = w[6] + ((float)r[1] + (float)(r[2] - r[1]) * at / w[7]) / 16.0f;
++        if (feet < top - RIDE_RAIL_UNDER || feet > top + RIDE_RAIL_OVER)
++            continue;
++        fromCar(o, yaw, l, f);
++        if ((f[0] * w[0] + f[2] * w[1]) * side > RIDE_RAIL_AWAY)   /* heading off it: a jump to the side is a way off the rail */
++            continue;
++        share = along(w);
++        railSet(w, r, at, share < 0.0f ? -1.0f : 1.0f);
++        rideSpeed *= share < 0.0f ? -share : share;
++        if (rideSpeed < RIDE_RAIL_START)
++            rideSpeed = RIDE_RAIL_START;
++        rideAir = 0;
++        rideLanding = 0;
++        rideTrick = -1;
++        rideDash = 0;
++        rideBraking = 0;
++        rideShow(MOVE_GRIND_START, 1);
++        return 1;
++    }
++    return 0;
++}
++
++/* Past the end of his rail: the rail that starts there, if it goes on his way (1), takes him on. */
++static int railNext(void)
++{
++    float *w = rail, *v, **list, over, px, pz, dx, dz, at, way;
++    int far = railAt > w[7], n, i, all;
++    short *r;
++
++    over = far ? railAt - w[7] : -railAt;
++    px = far ? w[2] - w[1] * w[7] : w[2];
++    pz = far ? w[3] + w[0] * w[7] : w[3];
++    list = wallsAt(px, pz, &n);
++    all = n + freeRails();
++    for (i = 0; i < all; i++) {
++        v = i < n ? list[i] : freeRail(i - n);
++        if (v == w || !(r = railOf(v)))
++            continue;
++        dx = v[2] - px;
++        dz = v[3] - pz;
++        if (dx * dx + dz * dz < RIDE_RAIL_JOIN * RIDE_RAIL_JOIN) {
++            way = 1.0f;
++            at = over;
++        } else {
++            dx = v[2] - v[1] * v[7] - px;
++            dz = v[3] + v[0] * v[7] - pz;
++            if (!(dx * dx + dz * dz < RIDE_RAIL_JOIN * RIDE_RAIL_JOIN))
++                continue;
++            way = -1.0f;
++            at = v[7] - over;
++        }
++        if (railWay * way * (w[1] * v[1] + w[0] * v[0]) <= 0.0f || at < 0.0f || at > v[7])
++            continue;                                   /* doubling back, or shorter than what he is past the end */
++        railSet(v, r, at, way);
++        return 1;
++    }
++    return 0;
++}
++
++/* Off the rail: with the jump, or dropped. */
++static int railLeave(int jumping)
++{
++    float up = (railTop[1] - railTop[0]) / rail[7] * railWay * rideSpeed;
++    float f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f };
++    int turn, straight = yaw;
++
++    if (jumping && rideStick(&turn)) {                  /* the stick aims the jump: to the street side, never over the wall */
++        yaw += turn > RIDE_RAIL_TURN ? RIDE_RAIL_TURN : turn < -RIDE_RAIL_TURN ? -RIDE_RAIL_TURN : turn;
++        fromCar(o, yaw, l, f);
++        if (f[0] * rail[0] + f[2] * rail[1] < 0.0f)
++            yaw = straight;
++    }
++
++    rail = 0;
++    rideWait = RIDE_WAIT;
++    rideShift[0] = rideShift[1] = 0.0f;
++    rideAir = 1;
++    rideLanding = 0;
++    rideTrick = -1;
++    rideHang = RIDE_GRAVITY;
++    rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++    if (jumping)
++        rideJump(up, MOVE_GRIND_JUMP);
++    else {
++        jumpV = up < 0.0f ? up : 0.0f;
++        rideShow(MOVE_JUMP_DOWN, 1);
++    }
++    return 1;
++}
++
++/* A frame on a rail. He is on the ground side of the wall, as far in as RIDE_RAIL_IN, his height the rail's top above the ground
++   there; drawn on the fence. The rail's slope is a hill's. */
++int grind(void)
++{
++    float *w = rail, at[3], top, was, *g;
++
++    if (PAD_PRESSED & BTN_JUMP)
++        return railLeave(1);
++    was = railTop[0] + (railTop[1] - railTop[0]) * railAt / w[7];
++    railAt += railWay * rideSpeed;
++    if ((railAt < 0.0f || railAt > w[7]) && !railNext())
++        return railLeave(0);
++    w = rail;
++    top = railTop[0] + (railTop[1] - railTop[0]) * railAt / w[7];
++    at[0] = w[2] - w[1] * railAt + w[0] * RIDE_RAIL_IN;
++    at[1] = top;
++    at[2] = w[3] + w[0] * railAt + w[1] * RIDE_RAIL_IN;
++    g = (float *)getCollision2D(at, 5.0f);
++    if (((int *)g)[7] == -1 || g[1] > top)              /* no ground to be over, or the ground has come up past the rail */
++        return railLeave(0);
++    POS[0] = g[0];
++    POS[1] = g[1];
++    POS[2] = g[2];
++    jumpY = top - g[1] > 0.1f ? top - g[1] : 0.1f;      /* (off the ground, to footFrame) */
++    jumpV = 0.0f;
++    rideSpeed += (was - top) * RIDE_SLOPE;
++    if (rideSpeed < RIDE_RAIL_SLOW)
++        rideSpeed = RIDE_RAIL_SLOW;
++    if (rideSpeed > RIDE_RAIL_MAX)
++        rideSpeed = RIDE_RAIL_MAX;
++    yaw = (short)arcTan2(railWay * w[0], railWay * w[1]);
++    rideShift[0] = (railOff - RIDE_RAIL_IN) * w[0];
++    rideShift[1] = (railOff - RIDE_RAIL_IN) * w[1];
++    if (rideClip != MOVE_GRIND_START)
++        rideRun(0);
++    else if (rideRun(1))
++        rideShow(MOVE_GRIND, 1);
++    return 1;
++}
+diff --git a/src/mod_ledges.h b/src/mod_ledges.h
+new file mode 100644
+index 0000000..6a248b3
+--- /dev/null
++++ b/src/mod_ledges.h
+@@ -0,0 +1,38 @@
++/* ledges layer: grinding the city's walls and fences (mod_ledges.c): its settings and what the ride calls. */
++#ifndef LEDGES_H
++#define LEDGES_H
++
++/* Each city's rails, a file on the disc (rails.py): Arcade, Original, the Crazy Box. 0: no file, no rails there. A name is set only for a
++   file that is on the disc: the game counts each failed open as a disc error, and shows its disc message from the third. */
++#define RAIL_FILES      { 0, 0, 0 }
++
++/* The grind: coming down on a rail starts it with no button; he rides it until it ends, which drops him, or until
++   the jump, which is a jump like any other.
++   A rail here is a wall of the collision file with a fence drawn on it, or with nothing drawn on it but a low top (a ledge, a guard
++   rail, a handrail) (RAIL_FILES, made by rails.py): he rides the wall's own line,
++   as far inside it as he stands from any wall, and is drawn on the fence. He never gets behind it. */
++#define RIDE_RAIL_NEAR  4.0f                            /* this near a rail's wall beyond his own radius: on it */
++#define RIDE_RAIL_UNDER 5.0f                            /* his feet up to this far under its top */
++#define RIDE_RAIL_OVER  4.0f                            /* or this far over it */
++#define RIDE_RAIL_IN    (BODY + 0.5f)                   /* where he is while on it: this far inside the wall's line */
++#define RIDE_RAIL_SLOW  0.111f                          /* a grind's least speed */
++#define RIDE_RAIL_START 3.2f                            /* landing on a rail brings him up to this: the grind keeps its pace
++                                                           whatever he rides at */
++#define RIDE_RAIL_MAX   7.0f                            /* and down a rail, at most */
++#define RIDE_RAIL_AWAY  0.25f                           /* his heading's share off the rail's wall (the sine of 15 degrees): more
++                                                           than this and the rail does not take him */
++#define RIDE_RAIL_TURN  0x3000                          /* the most the stick turns the jump off a rail from the rail's way */
++#define RIDE_RAIL_JOIN  3.0f                            /* the next rail starts within this of the end of the one he is on */
++
++/* The jump off a rail. */
++#define RIDE_JUMP       0.9f                            /* the jump's speed up from standing (peak = speed^2 / 2 gravity: 7) */
++#define RIDE_JUMP_RUN   0.015f                          /* and more per unit of his speed */
++
++extern float *rail;                                     /* the wall of the rail he grinds, 0 when he does not */
++void ledgesRunStart(void);
++void ledgesOff(void);
++void ledgesSounds(void);
++int railCatch(void);                                    /* in the air: 1, a rail has taken him */
++int grind(void);                                        /* a frame on it */
++
++#endif
+diff --git a/src/mod_moves.c b/src/mod_moves.c
+index bc8219e..a9d414e 100644
+--- a/src/mod_moves.c
++++ b/src/mod_moves.c
+@@ -79,7 +79,7 @@ int rideBraking = 0;                                    /* 1 while the stick is
+ int rideTrick = -1;                                     /* the trick's clip while a trick jump lasts, -1 in a plain jump */
+ float rideHang = RIDE_GRAVITY;                          /* the gravity of the jump he is in */
+ static unsigned int dice = 1;                           /* stepped every frame of the ride: which trick */
+-int rideWait = 0;                                       /* frames until a car's back takes him again */
++int rideWait = 0;                                       /* frames until a car's back or a rail takes him again */
+ static unsigned char *rideRoof = 0;                     /* the car he stands on, 0 when on none */
+ static float roofAt[3];                                 /* where on it, in the car's axes */
+ static unsigned char *rideGrab = 0;                     /* the car he holds on to */
+@@ -161,6 +161,7 @@ static void rest(void)
+     rideTrick = -1;
+     rideHang = RIDE_GRAVITY;
+     rideRise[0] = rideRise[1] = RIDE_GROUNDED;
++    ledgesOff();                                        /* ledges layer */
+     rideRoof = rideGrab = seen = 0;
+     rideWait = 0;
+     rideShift[0] = rideShift[1] = 0.0f;
+@@ -177,7 +178,7 @@ void movesKeepIn(void)
+ {
+     if (((int *)getCollision2D(POS, 5.0f))[7] != -1) {
+         lost = 0;
+-        if (jumpY == 0.0f && jumpV == 0.0f && !rideRoof && !rideGrab) {
++        if (jumpY == 0.0f && jumpV == 0.0f && !rail && !rideRoof && !rideGrab) {
+             keep[0] = POS[0];
+             keep[1] = POS[1];
+             keep[2] = POS[2];
+@@ -185,7 +186,7 @@ void movesKeepIn(void)
+         }
+         return;
+     }
+-    if (!kept || ++lost < RIDE_LOST)
++    if (rail || !kept || ++lost < RIDE_LOST)
+         return;
+     lost = 0;
+     rest();
+@@ -262,7 +263,7 @@ static void deckTilt(void)
+     float f[3], o[3] = { 0.0f, 0.0f, 0.0f }, l[3] = { -1.0f, 0.0f, 0.0f }, a[3], b[3], hA, hB;
+     float pitch = 0.0f, x[3], y[3];
+ 
+-    if (jumpY == 0.0f && !rideRoof) {
++    if (jumpY == 0.0f && !rail && !rideRoof) {
+         fromCar(o, yaw, l, f);
+         a[0] = POS[0] + f[0] * DECK_LONG * 0.5f;
+         a[2] = POS[2] + f[2] * DECK_LONG * 0.5f;
+@@ -706,16 +707,17 @@ static void soundsOff(void)
+ /* Every frame of the ride, after it: what he does now against what he did a frame ago. */
+ static void sounds(void)
+ {
+-    int rolling = rideGear == GEAR_DECK && !rideAir && !falling && !rideSurfing && rideSpeed > RIDE_REST;
+-    int stride = rideGear == GEAR_FEET && !rideAir && !rideBraking && (rideClip == MOVE_STRIDE || rideClip == MOVE_STRIDE_FAST);
++    int rolling = rideGear == GEAR_DECK && !rideAir && !rail && !falling && !rideSurfing && rideSpeed > RIDE_REST;
++    int stride = rideGear == GEAR_FEET && !rideAir && !rail && !rideBraking && (rideClip == MOVE_STRIDE || rideClip == MOVE_STRIDE_FAST);
+ 
++    ledgesSounds();                                     /* ledges layer */
+     if (rolling != soundRoll)
+         rideSound(rolling ? RIDE_SOUND_ROLL : RIDE_SOUND_ROLL_STOP);
+     soundRoll = rolling;
+     if (rideGear && rideBraking && !soundBrake)
+         rideSound(RIDE_SOUND_BRAKE);
+     soundBrake = rideBraking;
+-    if (rideGear == GEAR_DECK && soundAir && !rideAir && !falling)
++    if (rideGear == GEAR_DECK && soundAir && !rideAir && !rail && !falling)
+         rideSound(RIDE_SOUND_LAND);
+     soundAir = rideAir;
+     if (stride && (rideClip != soundClip || rideKey < soundKey))   /* a stride clip begun, or come round */
+@@ -739,6 +741,7 @@ void movesRunStart(void)
+     next = GEAR_FIRST;
+     loadStart(next);
+     movesLoadWait();
++    ledgesRunStart();                                   /* ledges layer */
+ }
+ 
+ /* The stick, as walk() reads it: 1 when it is out of its dead zone, and then *to is the turn from his facing to where it points on
+@@ -869,7 +872,7 @@ static int edge(float y, int kind)
+ }
+ 
+ /* The jump: faster than RIDE_TRICK a trick, as long as its clip; else the plain one, its take-off the clip given. up: what the
+-   ground he leaves was rising a frame, which goes on under the jump: down a hill the jump is over the hill as it is
++   ground (or the rail) he leaves was rising a frame, which goes on under the jump: down a hill the jump is over the hill as it is
+    over the flat, up one it is higher. */
+ void rideJump(float up, int start)
+ {
+@@ -886,7 +889,7 @@ void rideJump(float up, int start)
+             rideHang = 2.0f * jumpV / time;             /* (still down at the take-off's height as the clip ends) */
+         rideShow(rideTrick, 1);
+     } else {
+-        float flat = RIDE_JUMP_COLD;
++        float flat = start == MOVE_JUMP_START ? RIDE_JUMP_COLD : RIDE_JUMP + rideSpeed * RIDE_JUMP_RUN;   /* (off a rail) */
+ 
+         jumpV = flat + up;
+         if (jumpV > flat && jumpV * jumpV > 2.0f * RIDE_GRAVITY * RIDE_LAUNCH_HIGH)
+@@ -944,7 +947,7 @@ static int ride(void)
+     float top, y;
+ 
+     loadPoll();
+-    if ((PAD_PRESSED & BTN_GEAR) && ground && !rideGrab && !rideRoof && !falling && !rideAir && !rideLanding && rideTrick < 0) {
++    if ((PAD_PRESSED & BTN_GEAR) && ground && !rail && !rideGrab && !rideRoof && !falling && !rideAir && !rideLanding && rideTrick < 0) {
+         /* X, on the ground and not in the middle of a move: round the ways of going, on foot between any two others. Off one, the next
+            one's file starts coming from the disc, so it is there when he puts it on */
+         if (rideGear) {
+@@ -977,7 +980,7 @@ static int ride(void)
+             return 1;
+         ground = (jumpY == 0.0f && jumpV == 0.0f);
+     }
+-    if (rideRoof && (falling || !roofCarry()))
++    if (rideRoof && (rail || falling || !roofCarry()))
+         carLeave();                                     /* (the car gone from under him: he is in the air) */
+     if (rideRoof) {
+         ground = 1;
+@@ -990,6 +993,8 @@ static int ride(void)
+     }
+     if (rideWait)
+         rideWait--;
++    if (rail)                                           /* ledges layer */
++        return grind();
+     if (falling) {
+         if (rideRun(1))
+             falling = 0;                                /* up again */
+@@ -1055,6 +1060,8 @@ static int ride(void)
+     footStep(rideSpeed);
+     if (!ground) {
+         rideArc(y);
++        if (railCatch())                                /* ledges layer */
++            return 1;
+         roofCatch();
+     }
+     switch (c = contact(ground)) {                      /* what he ran into: a wall, a car or somebody */
+@@ -1115,7 +1122,7 @@ static int ride(void)
+                 rideShow(MOVE_JUMP_DOWN, 1);
+                 rideHang = RIDE_DROP;
+             }
+-        } else if (rideClip != MOVE_JUMP_START || rideRun(1)) {   /* the take-off, then up and coming down */
++        } else if (!(rideClip == MOVE_JUMP_START || rideClip == MOVE_GRIND_JUMP) || rideRun(1)) {   /* the take-off, then up and coming down */
+             rideShow(rideTrick < 0 && jumpV > 0.0f ? MOVE_JUMP_UP : MOVE_JUMP_DOWN, 1);
+             runAt(0, rideGear == GEAR_DECK ? DECK_AIR_RATE : 1.0f);
+         }
+@@ -1160,7 +1167,7 @@ float movesCamUp(void)
+ 
+     if (!rideGear)
+         return 0.0f;
+-    if (jumpY <= 0.0f || rideRoof || rideGrab)  /* on the ground, or on something that follows it */
++    if (jumpY <= 0.0f || rail || rideRoof || rideGrab)   /* on the ground, or on something that follows it */
+         camGround = POS[1];
+     if (camGround > feet)
+         camGround = feet;
+@@ -1173,7 +1180,7 @@ float movesCamUp(void)
+ /* 1 in a jump, riding: the camera takes no slope from the ground under him then (over a gap it is not his). */
+ int movesCamAir(void)
+ {
+-    return rideGear && jumpY > 0.0f && !rideRoof && !rideGrab;
++    return rideGear && jumpY > 0.0f && !rail && !rideRoof && !rideGrab;
+ }
+ 
+ /* A pose record of a motion (record 0 is never drawn), and vector v of two of them mixed as humanDrawMix mixes them: a + (b - a) w,
+@@ -1321,12 +1328,12 @@ static void deckDraw(Motion *ma, int fa, Motion *mb, int fb, float w)
+ }
+ 
+ /* For drawDriver's ground pitch: 2 on a deck (deckTilt pitches him), 1 where what he is on is not the
+-   ground under him (a car's roof), 0 on the ground. */
++   ground under him (a rail, a car's roof), 0 on the ground. */
+ int movesTilt(void)
+ {
+     if (rideGear == GEAR_DECK && model)
+         return 2;
+-    return rideRoof ? 1 : 0;
++    return rail || rideRoof ? 1 : 0;
+ }
+ 
+ /* The driver drawn as the clip shown. 0 when there is none, and while he is busy (diving out of the car, hailing: the ride stops): the caller
+diff --git a/src/mod_moves.h b/src/mod_moves.h
+index 25ffacd..561a337 100644
+--- a/src/mod_moves.h
++++ b/src/mod_moves.h
+@@ -41,4 +41,6 @@ void rideArc(float y);
+ void rideJump(float up, int start);
+ void rideSound(int which);
+ 
++#include "mod_ledges.h"                                 /* ledges layer */
++
+ #endif
+diff --git a/src/mod_moves_config.h b/src/mod_moves_config.h
+index 10ba8b8..775bc9b 100644
+--- a/src/mod_moves_config.h
++++ b/src/mod_moves_config.h
+@@ -18,11 +18,13 @@ enum {
+     MOVE_SLIP, MOVE_FALL,                               /* a car has driven into him; he has run into something */
+     MOVE_CAR_GRAB,                                      /* holding on to a car's back */
+     MOVE_LEAN_LEFT, MOVE_LEAN_RIGHT,                    /* a deck's: played by the stick, the first frame upright */
++    MOVE_GRIND_START, MOVE_GRIND, MOVE_GRIND_JUMP,      /* ledges layer: onto a rail, on it, the jump off it */
+     MOVES_COUNT
+ };
+ 
+ /* The sounds, as Sound_Request's numbers: 0 is none. A held one has its stop. */
+ enum { RIDE_SOUND_STRIDE, RIDE_SOUND_BRAKE, RIDE_SOUND_LAND, RIDE_SOUND_ROLL, RIDE_SOUND_ROLL_STOP,
++    RIDE_SOUND_GRIND_START, RIDE_SOUND_GRIND, RIDE_SOUND_GRIND_STOP,     /* ledges layer */
+     RIDE_SOUNDS };
+ #define RIDE_SOUND_NUMBERS { 0 }
+ #define RIDE_SOUND_CHANNEL 1                            /* Sound_Request's queue */
+@@ -105,7 +107,7 @@ enum { HIT_NONE, HIT_STOP, HIT_SLIDE, HIT_TURN, HIT_CRASH, HIT_SHOVE };
+ #define FARE_RIDE_BEHIND 22.0f                          /* riding, it runs this far behind him (on foot: FARE_BEHIND) */
+ #define FARE_STILL      0.05f                           /* moving less than this a frame, it stands */
+ 
+-#define RIDE_WAIT       20                              /* frames off a car he held before the next one takes him */
++#define RIDE_WAIT       20                              /* frames off a car he held or a rail before the next one takes him */
+ #define RIDE_CAM_UP     0.85f                           /* the camera rises this share of his height in a jump */
+ #define RIDE_CAM_TOP    25.0f                           /* and no further than this: from higher the city's gaps show */
+ /* The cars. A car is its box (ColliObjBoxSimpleTbl: half-width, height, front, back) at its place and heading. Coming down on one,
